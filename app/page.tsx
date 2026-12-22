@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/server-client'
 import { redirect } from 'next/navigation'
-import StreakFlame from '@/components/dojo/StreakFlame'
 import SignOutButton from '@/components/ui/SignOutButton'
 import LevelProgress from '@/components/dojo/LevelProgress'
 import LevelUpModal from '@/components/dojo/LevelUpModal'
@@ -45,14 +44,11 @@ export default async function Home() {
       <section className="flex flex-col items-center justify-center min-h-[60vh] space-y-8 relative z-10">
         <DojoRoom
           equipped={profile?.equipped}
+          streak={currentStreak}
           dojoOwnerId={profile.id}
           currentUserId={user.id}
           isSelf={true}
-        >
-          <StreakFlame streak={currentStreak} fireColorId={profile?.equipped?.flame} />
-        </DojoRoom>
-        <div className="text-center space-y-2">
-        </div>
+        />
 
         {currentStreak === 0 && (
           <p className="text-center text-sm text-text-secondary max-w-[200px] animate-pulse">

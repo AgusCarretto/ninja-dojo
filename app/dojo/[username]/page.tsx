@@ -5,11 +5,9 @@ import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { ArrowLeft, Shield, Loader2 } from 'lucide-react'
 import DojoLoader from '@/components/ui/DojoLoader'
-import DojoBackground from '@/components/dojo/DojoBackground'
+import Dojo3D from '@/components/dojo3d/Dojo3D'
 import { toast } from 'sonner'
-import { SHOP_ITEMS } from '@/lib/constants/items'
 import ScrollWall from '@/components/dojo/ScrollWall'
-import StreakFlame from '@/components/dojo/StreakFlame'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/types'
 
@@ -91,12 +89,10 @@ export default function PublicDojoPage() {
     if (loading) return <DojoLoader text={`Viajando al dojo de ${decodeURIComponent(username as string)}...`} />
     if (!profile) return null
 
-    const bgItem = SHOP_ITEMS.find(i => i.id === profile?.equipped?.background) || SHOP_ITEMS.find(i => i.id === 'bg_mountain')
-
     return (
         <main className="min-h-screen flex flex-col w-full bg-zinc-950 text-white">
 
-            <div className="relative w-full min-h-[70vh] flex flex-col items-center justify-center overflow-hidden">
+            <div className="relative w-full h-[70vh] min-h-[420px] flex flex-col items-center justify-center overflow-hidden">
 
                 {/* HUD TOP: Botón volver y Datos del Usuario */}
                 <header className="absolute top-0 w-full p-4 flex justify-between items-start z-50">
@@ -121,16 +117,15 @@ export default function PublicDojoPage() {
                     </div>
                 </header>
 
-                {/* 1. CAPA FONDO */}
-                {bgItem?.bgVariant && (
-                    <div className="absolute inset-0">
-                        <DojoBackground variant={bgItem.bgVariant} />
-                        <div className="absolute inset-0 bg-black/30 bg-gradient-to-t from-black/90 via-transparent to-black/40" />
-                    </div>
-                )}
-
-                {/* 2. CAPA FUEGO (GIF ANIMADO) */}
-                <StreakFlame streak={profile.streak_count} fireColorId={profile.equipped?.flame} />
+                {/* DOJO 3D */}
+                <div className="absolute inset-0">
+                    <Dojo3D
+                        streak={profile.streak_count}
+                        backgroundId={profile.equipped?.background}
+                        fireColorId={profile.equipped?.flame}
+                        showPlaceName={false}
+                    />
+                </div>
 
                 {/* HUD BOTTOM: Botón de Honor (Derecha) */}
                 <div className="absolute bottom-4 right-4 z-50 flex flex-col items-end gap-2">

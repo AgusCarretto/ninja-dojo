@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Flame, Loader2, User, Mail, Lock, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
+import { Loader2, User, Mail, Lock, ShieldCheck } from 'lucide-react'
+import Dojo3D from '@/components/dojo3d/Dojo3D'
 
 export default function LoginPage() {
     const [isRegistering, setIsRegistering] = useState(false) // Toggle entre Login y Registro
@@ -74,19 +76,17 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="min-h-screen bg-background flex flex-col items-center justify-center p-6 relative overflow-hidden">
+        <main className="min-h-screen bg-background flex flex-col items-center px-6 pb-10 pt-[36vh] relative overflow-hidden">
 
-            {/* Fondo decorativo sutil */}
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <div className="absolute -top-20 -right-20 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-red-500/5 rounded-full blur-3xl pointer-events-none" />
+            {/* Portada 3D: el dojo flotante */}
+            <div className="absolute inset-x-0 top-0 h-[46vh]">
+                <Dojo3D streak={21} showCounter={false} showPlaceName={false} showHint={false} />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background via-background/70 to-transparent" />
+            </div>
 
             {/* Logo */}
-            <div className="flex flex-col items-center mb-8 z-10">
-                <div className="p-4 bg-surface border border-white/5 rounded-full mb-4 shadow-[0_0_30px_-5px_rgba(245,158,11,0.3)]">
-                    <Flame size={40} className="text-primary animate-pulse" />
-                </div>
-                <h1 className="text-3xl font-black uppercase tracking-tighter text-white">
+            <div className="flex flex-col items-center mb-6 z-10 pointer-events-none">
+                <h1 className="text-3xl font-black uppercase tracking-tighter text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
                     Mi Camino Ninja
                 </h1>
                 <p className="text-text-secondary text-sm font-medium tracking-widest uppercase">
@@ -192,6 +192,13 @@ export default function LoginPage() {
                     </button>
                 </div>
             </div>
+
+            <Link
+                href="/demo"
+                className="z-10 mt-5 text-xs font-bold uppercase tracking-[0.2em] text-primary/80 hover:text-primary transition-colors"
+            >
+                Ver demo sin cuenta →
+            </Link>
         </main>
     )
 }
