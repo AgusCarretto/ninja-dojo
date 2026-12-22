@@ -81,6 +81,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     const [active, setActive] = useState(true)
     const [hintVisible, setHintVisible] = useState(true)
     const [pulse, setPulse] = useState(0)
+    const [ready, setReady] = useState(false)
     const wrapper = useRef<HTMLDivElement>(null)
     const { isMuted } = useSoundContext()
     const [playWhoosh] = useSound('/sounds/shwing.mp3', { volume: 0.35, soundEnabled: !isMuted })
@@ -116,7 +117,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     return (
         <div ref={wrapper} className={`relative w-full h-full overflow-hidden bg-zinc-950 ${className}`}>
             {support === 'webgl' && (
-                <div className="absolute inset-0">
+                <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
                     <DojoScene
                         streak={streak}
                         backgroundId={backgroundId}
@@ -124,9 +125,13 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         active={active}
                         onFireTap={handleFireTap}
                         onNinjaTap={handleNinjaTap}
+                        onReady={() => setReady(true)}
                     />
                 </div>
             )}
+
+            {/* Primera carga: bajar three.js y compilar shaders puede tardar en el celu */}
+            {(support === 'checking' || (support === 'webgl' && !ready)) && <SceneLoading />}
 
             {support === 'none' && (
                 // Sin WebGL: el dojo 2D de siempre

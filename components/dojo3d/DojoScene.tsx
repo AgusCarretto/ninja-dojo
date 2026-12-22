@@ -18,6 +18,7 @@ export interface DojoSceneProps {
     active?: boolean            // false = pausa el render (fuera de pantalla)
     onFireTap?: () => void
     onNinjaTap?: () => void
+    onReady?: () => void        // se llama cuando ya se pintaron los primeros cuadros
 }
 
 const TARGET = new THREE.Vector3(0, 0.95, 0)
@@ -123,6 +124,16 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
     )
 }
 
+// Avisa cuando la escena ya pintó (tras compilar shaders): el wrapper saca el loader
+function ReadySignal({ onReady }: { onReady?: () => void }) {
+    const frames = useRef(0)
+    useFrame(() => {
+        frames.current += 1
+        if (frames.current === 3) onReady?.()
+    })
+    return null
+}
+
 // La isla entera respira: sube y baja apenas
 function Floating({ children }: { children: React.ReactNode }) {
     const g = useRef<THREE.Group>(null)
@@ -132,7 +143,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
     const intensity = getFlameIntensity(streak)
@@ -148,6 +159,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             style={{ touchAction: 'pan-y' }}
             onCreated={({ gl }) => { gl.toneMappingExposure = 1.05 }}
         >
+            <ReadySignal onReady={onReady} />
             <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.75)} />
             <fog key={variant} attach="fog" args={[theme.fog, theme.fogNear, theme.fogFar]} />
             <CameraRig />
