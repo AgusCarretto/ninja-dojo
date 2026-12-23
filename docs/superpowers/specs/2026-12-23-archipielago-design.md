@@ -65,9 +65,9 @@ La prioridad del producto es lo visual: a la gente la convence lo que ve.
    zona nueva) se festejan al llegar al dojo, no en la pantalla de Misiones:
    - el `LevelUpModal` se saca de `/missions` (hoy salta ahí y deja el nivel marcado como
      visto, así que en el dojo ya no se nota);
-   - su registro de "último nivel festejado" pasa a ser por usuario (hoy es una clave
-     `ninja_level` compartida por todas las cuentas del celu) y solo se usa/marca en el
-     dojo propio *(llamada mía)*;
+   - su registro de "último nivel festejado" pasa al servidor (`profiles.level_seen`,
+     por cuenta; hoy es una clave `ninja_level` de localStorage compartida por todas las
+     cuentas del celu) y solo se usa/marca en el dojo propio *(llamada mía)*;
    - en Misiones, al subir de nivel, solo un aviso chico: "¡Nivel N! Volvé al dojo a ver
      qué cambió" *(llamada mía: empuja a volver sin gastar la sorpresa)*;
    - las piezas ya están pensadas para caer al llegar; el dueño dijo que en el celu las
