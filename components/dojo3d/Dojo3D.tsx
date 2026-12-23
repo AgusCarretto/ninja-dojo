@@ -9,7 +9,7 @@ import StreakFlame from '@/components/dojo/StreakFlame'
 import { getFlamePalette, getTheme } from './theme'
 import { Hammer } from 'lucide-react'
 import type { IslandItem } from '@/lib/constants/decor'
-import type { IslandProgress } from '@/lib/island/progress'
+import { ISLAND_LADDER, lockLabel, type IslandProgress, type SlotId } from '@/lib/island/progress'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
 
 export type { IslandEditorCallbacks }
@@ -130,6 +130,20 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(15)
     }
 
+    // Piedrita de una pieza no ganada: pastilla con el requisito por un momento
+    const [lockMsg, setLockMsg] = useState<{ text: string; n: number } | null>(null)
+    const lockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    useEffect(() => () => clearTimeout(lockTimer.current), [])
+    const handleSlotTap = (id: SlotId) => {
+        const def = ISLAND_LADDER.find(s => s.id === id)
+        if (!def) return
+        setHintVisible(false)
+        setLockMsg(m => ({ text: lockLabel(def), n: (m?.n ?? 0) + 1 }))
+        clearTimeout(lockTimer.current)
+        lockTimer.current = setTimeout(() => setLockMsg(null), 2200)
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(10)
+    }
+
     const handleNinjaTap = () => {
         playGong()
         setHintVisible(false)
@@ -150,6 +164,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         decor={decor}
                         editing={editing}
                         progress={progress}
+                        onSlotTap={progress ? handleSlotTap : undefined}
                     />
                     {editing && editor && (
                         <EditorHud
@@ -182,6 +197,17 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
             {/* viñeta para que el HUD se lea sobre cualquier cielo */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
+
+            {lockMsg && !editing && (
+                <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-6">
+                    <span
+                        key={lockMsg.n}
+                        className="animate-[streakPop_0.4s_ease-out] text-sm font-black text-amber-100 bg-black/70 backdrop-blur-md border border-amber-400/40 px-4 py-2 rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.6)]"
+                    >
+                        {lockMsg.text}
+                    </span>
+                </div>
+            )}
 
             {showPlaceName && (
                 <div className="pointer-events-none absolute top-4 left-4">

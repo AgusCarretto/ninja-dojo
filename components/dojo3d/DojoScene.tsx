@@ -13,9 +13,10 @@ import Landscape from './Landscape'
 import Fire3D from './Fire3D'
 import Ninja from './Ninja'
 import IslandDecor from './IslandDecor'
+import SlotMarkers from './SlotMarkers'
 import { editorStore } from './editor/store'
 import type { IslandItem } from '@/lib/constants/decor'
-import { FULL_PROGRESS, slotStates, type IslandProgress } from '@/lib/island/progress'
+import { FULL_PROGRESS, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
 export interface DojoSceneProps {
     streak: number
@@ -28,6 +29,7 @@ export interface DojoSceneProps {
     decor?: IslandItem[]        // objetos comprados (se dibujan los colocados)
     editing?: boolean           // modo decorar: cámara alta y controles de colocación
     progress?: IslandProgress   // progreso del dueño (sin dato: isla completa)
+    onSlotTap?: (id: SlotId) => void  // tocó la piedrita de una pieza no ganada
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -173,7 +175,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
     const states = useMemo(() => slotStates(progress), [progress])
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
@@ -211,6 +213,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     onTap={editing ? undefined : onNinjaTap}
                 />
                 <IslandDecor items={decor ?? []} editing={editing} />
+                {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>
             <Particles theme={theme} />
         </Canvas>
