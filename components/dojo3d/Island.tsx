@@ -19,17 +19,18 @@ function hash3(x: number, y: number, z: number) {
     return s - Math.floor(s)
 }
 
-function useRockGeometry() {
+function useRockGeometry(radius: number, height: number, segments: number) {
     return useMemo(() => {
-        const g = new THREE.CylinderGeometry(ISLAND_RADIUS - 0.05, 0.5, 5.0, ISLAND_SEGMENTS, 8, false)
+        const h2 = height / 2
+        const g = new THREE.CylinderGeometry(radius - 0.05, 0.5 * (radius / ISLAND_RADIUS), height, segments, 8, false)
         const pos = g.attributes.position as THREE.BufferAttribute
         const v = new THREE.Vector3()
         for (let i = 0; i < pos.count; i++) {
             v.fromBufferAttribute(pos, i)
             const key = [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100] as const
-            if (v.y < 2.49) {
+            if (v.y < h2 - 0.01) {
                 const n = hash3(key[0], key[1], key[2])
-                const depth = (2.5 - v.y) / 5.0 // más irregular hacia abajo
+                const depth = (h2 - v.y) / height // más irregular hacia abajo
                 const r = 1 + (n - 0.5) * (0.35 + depth * 0.4)
                 v.x *= r
                 v.z *= r
@@ -43,10 +44,10 @@ function useRockGeometry() {
             const y = pos.getY(i)
             const n = hash3(Math.round(pos.getX(i) * 10), Math.round(y * 10), Math.round(pos.getZ(i) * 10))
             const band = 0.82 + 0.18 * Math.sin(y * 3.4 + n * 1.5)
-            const depth = 0.55 + 0.45 * THREE.MathUtils.clamp((y + 2.5) / 5, 0, 1)
+            const depth = 0.55 + 0.45 * THREE.MathUtils.clamp((y + h2) / height, 0, 1)
             const k = band * depth
             // cerca del borde superior un tinte tierra cálido
-            const warm = THREE.MathUtils.smoothstep(y, 1.6, 2.5) * 0.25
+            const warm = THREE.MathUtils.smoothstep(y, h2 - 0.9, h2) * 0.25
             colors[i * 3] = k * (1 + warm * 0.6)
             colors[i * 3 + 1] = k * (1 + warm * 0.2)
             colors[i * 3 + 2] = k * (1 - warm * 0.3)
@@ -54,13 +55,12 @@ function useRockGeometry() {
         g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
         g.computeVertexNormals()
         return g
-    }, [])
+    }, [radius, height, segments])
 }
 
 // Pasto que "chorrea" por el borde de la isla, estilo isla flotante de dibujo animado
-function GrassDrips({ color }: { color: string }) {
+function GrassDrips({ color, radius = ISLAND_RADIUS, count = 56 }: { color: string; radius?: number; count?: number }) {
     const ref = useRef<THREE.InstancedMesh>(null)
-    const count = 56
     useEffect(() => {
         const mesh = ref.current
         if (!mesh) return
@@ -73,14 +73,14 @@ function GrassDrips({ color }: { color: string }) {
             const a = (i / count) * Math.PI * 2 + hash3(i, 7, 3) * 0.08
             const len = 0.18 + hash3(i, 1, 9) * 0.5
             const w = 0.14 + hash3(3, i, 5) * 0.14
-            p.set(Math.sin(a) * (ISLAND_RADIUS + 0.04), -0.12 - len / 2, Math.cos(a) * (ISLAND_RADIUS + 0.04))
+            p.set(Math.sin(a) * (radius + 0.04), -0.12 - len / 2, Math.cos(a) * (radius + 0.04))
             q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(flip)
             sc.set(w, len, w)
             m.compose(p, q, sc)
             mesh.setMatrixAt(i, m)
         }
         mesh.instanceMatrix.needsUpdate = true
-    }, [])
+    }, [radius, count])
     return (
         <instancedMesh ref={ref} args={[undefined, undefined, count]}>
             <coneGeometry args={[1, 1, 5]} />
@@ -89,26 +89,27 @@ function GrassDrips({ color }: { color: string }) {
     )
 }
 
-function Rock({ theme }: { theme: SceneTheme }) {
-    const geometry = useRockGeometry()
+// Roca + tierra + pasto de una isla flotante (la principal y las islitas del archipiélago)
+export function IslandRock({ theme, radius = ISLAND_RADIUS, height = 5, segments = ISLAND_SEGMENTS, drips = 56 }: { theme: SceneTheme; radius?: number; height?: number; segments?: number; drips?: number }) {
+    const geometry = useRockGeometry(radius, height, segments)
     useEffect(() => () => geometry.dispose(), [geometry])
     return (
         <group>
             {/* cuerpo de roca */}
-            <mesh geometry={geometry} position={[0, -2.8, 0]} receiveShadow>
+            <mesh geometry={geometry} position={[0, -height / 2 - 0.3, 0]} receiveShadow>
                 <meshStandardMaterial color={theme.rock} vertexColors flatShading roughness={0.95} />
             </mesh>
             {/* capa de tierra */}
             <mesh position={[0, -0.22, 0]}>
-                <cylinderGeometry args={[ISLAND_RADIUS + 0.02, ISLAND_RADIUS - 0.1, 0.2, ISLAND_SEGMENTS]} />
+                <cylinderGeometry args={[radius + 0.02, radius - 0.1, 0.2, segments]} />
                 <meshStandardMaterial color="#5a3e2e" flatShading roughness={1} />
             </mesh>
             {/* pasto */}
             <mesh position={[0, -0.06, 0]} receiveShadow>
-                <cylinderGeometry args={[ISLAND_RADIUS + 0.1, ISLAND_RADIUS + 0.02, 0.14, ISLAND_SEGMENTS]} />
+                <cylinderGeometry args={[radius + 0.1, radius + 0.02, 0.14, segments]} />
                 <meshStandardMaterial color={theme.grass} flatShading roughness={0.9} />
             </mesh>
-            <GrassDrips color={theme.grass} />
+            {drips > 0 && <GrassDrips color={theme.grass} radius={radius} count={drips} />}
         </group>
     )
 }
@@ -197,7 +198,7 @@ function Torii({ theme }: { theme: SceneTheme }) {
     )
 }
 
-function StoneLantern({ position, lit = true }: { position: [number, number, number]; lit?: boolean }) {
+export function StoneLantern({ position, lit = true }: { position: [number, number, number]; lit?: boolean }) {
     const light = useRef<THREE.MeshStandardMaterial>(null)
     const halo = useRef<THREE.Sprite>(null)
     const seed = position[0] * 3.1
@@ -254,7 +255,7 @@ function StoneLantern({ position, lit = true }: { position: [number, number, num
 
 // ---------- FLORA ----------
 
-function CherryTree({ position, scale = 1, pink = '#ff9ec4', bare = false }: { position: [number, number, number]; scale?: number; pink?: string; bare?: boolean }) {
+export function CherryTree({ position, scale = 1, pink = '#ff9ec4', bare = false }: { position: [number, number, number]; scale?: number; pink?: string; bare?: boolean }) {
     const blossoms = useMemo(() => {
         const base = new THREE.Color(pink)
         return [
@@ -290,7 +291,7 @@ function CherryTree({ position, scale = 1, pink = '#ff9ec4', bare = false }: { p
     )
 }
 
-function PineTree({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+export function PineTree({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
     const pads: [number, number, number, number][] = [
         [-0.3, 1.5, 0, 0.7], [0.45, 1.95, 0.1, 0.6], [-0.1, 2.4, -0.1, 0.55], [0.5, 1.3, -0.2, 0.45],
     ]
@@ -314,25 +315,26 @@ function PineTree({ position, scale = 1 }: { position: [number, number, number];
     )
 }
 
-function BambooGrove({ position }: { position: [number, number, number] }) {
+// seed: varía la forma (islitas con varios bambusales); desaturate: zona todavía bloqueada
+export function BambooGrove({ position, seed = 0, desaturate = 0 }: { position: [number, number, number]; seed?: number; desaturate?: number }) {
     const group = useRef<THREE.Group>(null)
     const stalks = useMemo(() => Array.from({ length: 7 }, (_, i) => ({
-        x: (hash3(i, 2, 9) - 0.5) * 1.3,
-        z: (hash3(9, i, 2) - 0.5) * 1.1,
-        h: 3.2 + hash3(i, i, 4) * 1.8,
-        r: 0.05 + hash3(4, i, 1) * 0.03,
-    })), [])
-    const seed = position[0] * 1.7 + position[2]
+        x: (hash3(i + seed * 7, 2, 9) - 0.5) * 1.3,
+        z: (hash3(9, i + seed * 7, 2) - 0.5) * 1.1,
+        h: 3.2 + hash3(i + seed * 7, i, 4) * 1.8,
+        r: 0.05 + hash3(4, i + seed * 7, 1) * 0.03,
+    })), [seed])
+    const phase = position[0] * 1.7 + position[2]
     // el grupo entero se mece (un solo dibujo gracias a StaticBatch)
     useFrame((state) => {
         if (!group.current) return
         const t = state.clock.elapsedTime
-        group.current.rotation.z = Math.sin(t * 0.8 + seed) * 0.025
-        group.current.rotation.x = Math.cos(t * 0.6 + seed) * 0.018
+        group.current.rotation.z = Math.sin(t * 0.8 + phase) * 0.025
+        group.current.rotation.x = Math.cos(t * 0.6 + phase) * 0.018
     })
     return (
         <group ref={group} position={position}>
-          <StaticBatch>
+          <StaticBatch desaturate={desaturate}>
             {stalks.map((s, i) => (
                 <group key={i} position={[s.x, 0, s.z]}>
                     <mesh position={[0, s.h / 2, 0]} castShadow>
@@ -604,7 +606,7 @@ function FloatingRocks({ theme }: { theme: SceneTheme }) {
     const group = useRef<THREE.Group>(null)
     const rocks = useMemo(() => [
         { pos: [-8.6, -0.6, -2.2], s: 0.6, phase: 0 },
-        { pos: [8.4, -1.8, 0.8], s: 0.45, phase: 2 },
+        { pos: [7.6, -1.8, 4.6], s: 0.45, phase: 2 },   // lejos de las islitas del archipiélago
         { pos: [6.6, 1.2, -6.0], s: 0.38, phase: 4 },
         { pos: [-7.2, -3.0, 3.8], s: 0.4, phase: 1 },
         { pos: [-3.5, 1.8, -8.6], s: 0.3, phase: 3 },
@@ -675,7 +677,7 @@ export default function Island({ theme, states, isolate = NONE }: { theme: Scene
     const asleepKey = keyOf(states, 'asleep')
     return (
         <group>
-            <Rock theme={theme} />
+            <IslandRock theme={theme} />
             {/* todo lo fijo se une en pocas mallas (rendimiento en celular); se rearma si cambia el progreso */}
             <StaticBatch key={'awake:' + keyOf(states, 'awake', isolate)}>
                 <Deck theme={theme} />

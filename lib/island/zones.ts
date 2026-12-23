@@ -46,17 +46,21 @@ export const ZONES: ZoneDef[] = [
     zone({
         id: 'bamboo', name: 'Bosque de Bambú', emoji: '🎋', level: 4,
         center: { x: -9.5, z: -6.5 }, radius: 3.4,
-        blocked: [{ x: -1.3, z: -1.1, r: 1.0 }, { x: 1.4, z: -1.5, r: 0.8 }],
+        // bambusales, farol
+        blocked: [{ x: -1.3, z: -1.1, r: 1.0 }, { x: 1.4, z: -1.5, r: 0.85 }, { x: 0.1, z: -2.5, r: 0.7 }, { x: 1.7, z: 0.9, r: 0.4 }],
     }),
     zone({
         id: 'onsen', name: 'Aguas Termales', emoji: '♨️', level: 7,
-        center: { x: 9.8, z: -5.5 }, radius: 3.4,
-        blocked: [{ x: 0.2, z: -0.5, r: 1.35 }, { x: 1.9, z: -1.4, r: 0.55 }],
+        // a la derecha y un poco adelante: el puente pasa entre la guirnalda y el árbol de la derecha
+        center: { x: 10.6, z: 0.8 }, radius: 3.4,
+        // pileta (con el mono), cerco y balde, arce, farol
+        blocked: [{ x: 0.2, z: -0.5, r: 1.45 }, { x: -1.6, z: -1.9, r: 0.6 }, { x: 1.9, z: -2.1, r: 0.6 }, { x: -1.9, z: 1.0, r: 0.4 }],
     }),
     zone({
         id: 'zen', name: 'Jardín Zen', emoji: '🪷', level: 10,
         center: { x: 0.5, z: -13 }, radius: 3.8,
-        blocked: [{ x: 0.3, z: -0.7, r: 1.3 }, { x: -2.0, z: -1.5, r: 0.5 }],
+        // jardín de arena, campana, cerezos, farol
+        blocked: [{ x: 0.3, z: -0.7, r: 1.35 }, { x: -2.0, z: -1.5, r: 0.6 }, { x: 2.2, z: -2.0, r: 0.7 }, { x: -0.6, z: -2.9, r: 0.6 }, { x: 2.3, z: 1.0, r: 0.4 }],
     }),
 ]
 

@@ -55,3 +55,33 @@ export function makeRandom(seed: number): () => number {
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296
     }
 }
+
+let sandTexture: THREE.CanvasTexture | null = null
+
+// Arena de jardín zen rastrillada: surcos paralelos con un poco de grano
+export function getRakedSandTexture(): THREE.CanvasTexture {
+    if (sandTexture) return sandTexture
+    const size = 256
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ece1c8'
+    ctx.fillRect(0, 0, size, size)
+    // surcos: cada uno es un valle oscuro con borde claro arriba
+    for (let y = 0; y < size; y += 12) {
+        ctx.fillStyle = 'rgba(150,128,96,0.35)'
+        ctx.fillRect(0, y + 6, size, 3)
+        ctx.fillStyle = 'rgba(255,250,236,0.55)'
+        ctx.fillRect(0, y + 3, size, 2)
+    }
+    const rand = makeRandom(11)
+    for (let i = 0; i < 1400; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(120,100,70,0.18)' : 'rgba(255,255,255,0.25)'
+        ctx.fillRect(rand() * size, rand() * size, 1, 1)
+    }
+    sandTexture = new THREE.CanvasTexture(canvas)
+    sandTexture.colorSpace = THREE.SRGBColorSpace
+    sandTexture.wrapS = sandTexture.wrapT = THREE.RepeatWrapping
+    sandTexture.repeat.set(2, 2)
+    return sandTexture
+}

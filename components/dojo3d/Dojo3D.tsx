@@ -12,6 +12,7 @@ import { sfx } from '@/lib/sfx'
 import { cameraStore } from './camera-store'
 import type { IslandItem } from '@/lib/constants/decor'
 import { ISLAND_LADDER, lockLabel, type IslandProgress, type SlotId } from '@/lib/island/progress'
+import { zoneById, zoneLockLabel, type ZoneId } from '@/lib/island/zones'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
 
 export type { IslandEditorCallbacks }
@@ -140,15 +141,18 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     const [lockMsg, setLockMsg] = useState<{ text: string; n: number } | null>(null)
     const lockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     useEffect(() => () => clearTimeout(lockTimer.current), [])
-    const handleSlotTap = (id: SlotId) => {
-        const def = ISLAND_LADDER.find(s => s.id === id)
-        if (!def) return
+    const showLock = (text: string) => {
         setHintVisible(false)
-        setLockMsg(m => ({ text: lockLabel(def), n: (m?.n ?? 0) + 1 }))
+        setLockMsg(m => ({ text, n: (m?.n ?? 0) + 1 }))
         clearTimeout(lockTimer.current)
         lockTimer.current = setTimeout(() => setLockMsg(null), 2200)
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(10)
     }
+    const handleSlotTap = (id: SlotId) => {
+        const def = ISLAND_LADDER.find(s => s.id === id)
+        if (def) showLock(lockLabel(def))
+    }
+    const handleZoneTap = (id: ZoneId) => showLock(zoneLockLabel(zoneById(id)))
 
     const handleNinjaTap = () => {
         playGong()
@@ -171,6 +175,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         editing={editing}
                         progress={progress}
                         onSlotTap={progress ? handleSlotTap : undefined}
+                        onZoneTap={handleZoneTap}
                         ownerId={ownerId}
                         celebrate={celebrate}
                         celebrateFirstLoad={celebrateFirstLoad}

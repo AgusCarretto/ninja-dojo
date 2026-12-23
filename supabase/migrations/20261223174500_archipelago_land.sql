@@ -11,7 +11,7 @@ SET search_path = ''
 AS $$
     SELECT px * px + pz * pz <= 34   -- isla principal
         OR (lvl >= 4 AND (px - (-9.5)) * (px - (-9.5)) + (pz - (-6.5)) * (pz - (-6.5)) <= 3.200 * 3.200)   -- Bosque de Bambú
-        OR (lvl >= 7 AND (px - (9.8)) * (px - (9.8)) + (pz - (-5.5)) * (pz - (-5.5)) <= 3.200 * 3.200)   -- Aguas Termales
+        OR (lvl >= 7 AND (px - (10.6)) * (px - (10.6)) + (pz - (0.8)) * (pz - (0.8)) <= 3.200 * 3.200)   -- Aguas Termales
         OR (lvl >= 10 AND (px - (0.5)) * (px - (0.5)) + (pz - (-13)) * (pz - (-13)) <= 3.600 * 3.600)   -- Jardín Zen
 $$;
 

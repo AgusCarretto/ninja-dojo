@@ -153,7 +153,7 @@ export default function DemoClient() {
                         <span className="text-[11px] font-bold text-white/40">Nivel {level} · mejor racha {best}</span>
                     </div>
                     <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
-                        {[1, 2, 3, 4, 5].map(l => (
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(l => (
                             <Chip key={l} active={level === l} onClick={() => setLevel(l)}>Nv {l}</Chip>
                         ))}
                         <Chip active={false} onClick={() => setStreakRaw(0)}>💤 Romper racha</Chip>
