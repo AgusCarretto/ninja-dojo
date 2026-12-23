@@ -84,9 +84,12 @@ export interface Dojo3DProps {
     editor?: IslandEditorCallbacks       // si viene, se puede decorar (solo el dueño)
     startEditing?: boolean               // abrir directo en modo decorar (?decorar=1)
     progress?: IslandProgress            // progreso del dueño; sin dato = isla completa (landing)
+    ownerId?: string                     // dueño de la isla (recordar piezas vistas)
+    celebrate?: boolean                  // isla propia: las piezas nuevas caen del cielo
+    celebrateFirstLoad?: boolean         // tutorial: celebrar también en la primera visita
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false }: Dojo3DProps) {
     const [editing, setEditing] = useState(!!editor && startEditing)
     const support = useWebGLSupport()
     const [active, setActive] = useState(true)
@@ -165,6 +168,9 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         editing={editing}
                         progress={progress}
                         onSlotTap={progress ? handleSlotTap : undefined}
+                        ownerId={ownerId}
+                        celebrate={celebrate}
+                        celebrateFirstLoad={celebrateFirstLoad}
                     />
                     {editing && editor && (
                         <EditorHud

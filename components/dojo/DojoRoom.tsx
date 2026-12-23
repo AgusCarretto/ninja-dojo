@@ -74,6 +74,8 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     editor={editor}
                     startEditing={startEditing}
                     progress={progress}
+                    ownerId={dojoOwnerId}
+                    celebrate={isSelf}
                 />
             </div>
 

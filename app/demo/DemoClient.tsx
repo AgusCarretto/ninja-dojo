@@ -102,7 +102,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} ownerId="demo" celebrate />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>

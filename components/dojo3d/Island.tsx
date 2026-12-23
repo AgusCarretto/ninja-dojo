@@ -8,6 +8,7 @@ import { getSoftTexture, makeRandom } from './textures'
 import { ISLAND_RADIUS, ISLAND_SEGMENTS, TREE_SPOTS, isOccupied } from './layout'
 import StaticBatch from './StaticBatch'
 import type { SlotId, SlotState } from '@/lib/island/progress'
+import { SlotDrop } from './SlotDrop'
 
 // Altura de la superficie de la tarima: el fuego y el ninja se apoyan acá.
 export const DECK_TOP = 0.22
@@ -641,8 +642,8 @@ function FloatingRocks({ theme }: { theme: SceneTheme }) {
 const TREE_SLOTS: [SlotId, number[]][] = [['tree_1', [0]], ['trees_2', [1, 2]], ['trees_3', [3, 4]]]
 
 // Piezas de la escalera que dibuja este archivo, en el estado pedido (despierta o dormida)
-function SlotPieces({ theme, states, want }: { theme: SceneTheme; states: Record<SlotId, SlotState>; want: SlotState }) {
-    const on = (id: SlotId) => states[id] === want
+function SlotPieces({ theme, states, want, skip }: { theme: SceneTheme; states: Record<SlotId, SlotState>; want: SlotState; skip?: SlotId[] }) {
+    const on = (id: SlotId) => states[id] === want && !skip?.includes(id)
     const asleep = want === 'asleep'
     const trees = TREE_SLOTS.filter(([id]) => on(id)).flatMap(([, idx]) => idx)
     return (
@@ -660,19 +661,31 @@ function SlotPieces({ theme, states, want }: { theme: SceneTheme; states: Record
     )
 }
 
-const keyOf = (states: Record<SlotId, SlotState>, want: SlotState) =>
-    (Object.keys(states) as SlotId[]).filter(id => states[id] === want).join(',')
+const keyOf = (states: Record<SlotId, SlotState>, want: SlotState, skip: SlotId[] = []) =>
+    (Object.keys(states) as SlotId[]).filter(id => states[id] === want && !skip.includes(id)).join(',')
 
-export default function Island({ theme, states }: { theme: SceneTheme; states: Record<SlotId, SlotState> }) {
+const NONE: SlotId[] = []
+
+// estado donde sólo una pieza está despierta (para dibujarla sola mientras cae)
+const only = (states: Record<SlotId, SlotState>, id: SlotId) =>
+    Object.fromEntries((Object.keys(states) as SlotId[]).map(k => [k, k === id ? 'awake' : 'hidden'])) as Record<SlotId, SlotState>
+
+// isolate: piezas recién ganadas que se dibujan aparte para caer del cielo (ver SlotDrop)
+export default function Island({ theme, states, isolate = NONE }: { theme: SceneTheme; states: Record<SlotId, SlotState>; isolate?: SlotId[] }) {
     const asleepKey = keyOf(states, 'asleep')
     return (
         <group>
             <Rock theme={theme} />
             {/* todo lo fijo se une en pocas mallas (rendimiento en celular); se rearma si cambia el progreso */}
-            <StaticBatch key={'awake:' + keyOf(states, 'awake')}>
+            <StaticBatch key={'awake:' + keyOf(states, 'awake', isolate)}>
                 <Deck theme={theme} />
-                <SlotPieces theme={theme} states={states} want="awake" />
+                <SlotPieces theme={theme} states={states} want="awake" skip={isolate} />
             </StaticBatch>
+            {isolate.map(id => (
+                <SlotDrop key={id} id={id}>
+                    <SlotPieces theme={theme} states={only(states, id)} want="awake" />
+                </SlotDrop>
+            ))}
             {asleepKey && (
                 <StaticBatch key={'asleep:' + asleepKey} desaturate={0.85}>
                     <SlotPieces theme={theme} states={states} want="asleep" />

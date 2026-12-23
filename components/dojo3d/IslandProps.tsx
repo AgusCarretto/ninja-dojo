@@ -10,6 +10,7 @@ import type { BgVariant, SceneTheme } from './theme'
 import { createPropsResources } from './props-build'
 import { PROPS_HALF_H, PROPS_TIME } from './props-kit'
 import type { SlotId, SlotState } from '@/lib/island/progress'
+import { SlotDrop } from './SlotDrop'
 
 export interface IslandPropsProps {
     variant: BgVariant
@@ -87,7 +88,9 @@ export default function IslandProps({ variant, theme, states, isolate = NONE }: 
             {res.glowMesh && <primitive ref={glowRef} object={res.glowMesh} />}
             {res.lanterns && <primitive ref={lanternRef} object={res.lanterns} />}
             <primitive ref={haloRef} object={res.halos} />
-            {Object.entries(res.slotGroups).map(([id, g]) => <primitive key={id} object={g} />)}
+            {(Object.entries(res.slotGroups) as [SlotId, THREE.Group][]).map(([id, g]) => (
+                <SlotDrop key={id} id={id}><primitive object={g} /></SlotDrop>
+            ))}
         </group>
     )
 }
