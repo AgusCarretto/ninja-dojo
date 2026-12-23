@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Check, Crown, Sword, Book, Zap, Brain, Users, Trash2, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { tutorial } from '@/lib/tutorial'
 import { useRouter } from 'next/navigation'
 import confetti from 'canvas-confetti'
 import { toast } from 'sonner'
@@ -111,6 +112,7 @@ export default function TaskItem({ task, completeTask }: TaskItemProps) {
             const xp = result?.xp ?? (task.is_boss ? 50 : 10)
             const gold = (result?.gold ?? 0) + (result?.streak_bonus ?? 0)
             const bonus = result?.streak_bonus ?? 0
+            tutorial.complete(3)
 
             celebrate.coins({
                 amount: gold,
@@ -227,6 +229,7 @@ export default function TaskItem({ task, completeTask }: TaskItemProps) {
                         ref={checkRef}
                         onClick={handleComplete}
                         disabled={done}
+                        data-tutorial="task-check"
                         aria-label={`Completar misión: ${task.title}`}
                         animate={done ? { scale: [1, 1.35, 1] } : { scale: 1 }}
                         transition={{ duration: 0.35, ease: 'easeOut' }}

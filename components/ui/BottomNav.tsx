@@ -46,6 +46,7 @@ export default function BottomNav() {
                         <Link
                             key={tab.href}
                             href={tab.href}
+                            data-tutorial={`nav-${tab.href === '/' ? 'home' : tab.href.slice(1)}`}
                             className={cn(
                                 "flex flex-col items-center justify-center w-full h-full space-y-1 transition-colors duration-200",
                                 isActive

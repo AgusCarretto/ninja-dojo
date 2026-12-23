@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Sword, Book, Zap, Brain, Users, Crown, Save } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { tutorial } from '@/lib/tutorial'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type { Task, Attribute } from '@/lib/types'
@@ -75,6 +76,7 @@ export default function NewTaskModal({ isOpen, onClose, taskToEdit }: NewTaskMod
             } else {
                 toast.success(taskToEdit ? 'Misión actualizada' : 'Misión aceptada')
                 if (!taskToEdit) setTitle('') // Limpiar solo si creamos
+                if (!taskToEdit) tutorial.complete(2)
                 router.refresh()
                 onClose()
             }

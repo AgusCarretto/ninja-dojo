@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
+import { tutorial } from '@/lib/tutorial'
 import { SHOP_ITEMS, ShopItem } from '@/lib/constants/items'
 import type { DecorItem } from '@/lib/constants/decor'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
@@ -124,6 +125,7 @@ export default function ShopPage() {
             setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - item.price } : p)
             setIsland(s => ({ counts: { ...s.counts, [item.id]: (s.counts[item.id] ?? 0) + 1 }, stored: s.stored + 1 }))
             void fetchProfile()
+            tutorial.complete(5)
             return { ok: true, achievements: result.achievements ?? null }
         } catch (error) {
             return { ok: false, error: errorMessage(error, 'El mercader rechazó la transacción.') }

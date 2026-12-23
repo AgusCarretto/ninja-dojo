@@ -208,6 +208,7 @@ function DecorCard({ item, index, gold, level, owned, onOpen }: DecorCardProps) 
                 type: 'spring', stiffness: 380, damping: 30, delay: Math.min(index, 12) * 0.03,
                 layout: { type: 'spring', stiffness: 420, damping: 36 },
             }}
+            data-tutorial={index === 0 ? 'buy-decor' : undefined}
             aria-label={`${item.name}, ${rarity.label}, ${item.price} de oro${locked ? `, se desbloquea en nivel ${item.requiredLevel}` : ''}${owned ? `, tenés ${owned}` : ''}`}
             className="group relative overflow-hidden rounded-[22px] p-[1.5px] text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
             style={legendary ? undefined : { background: `linear-gradient(180deg, ${rarity.color}5c, ${rarity.color}12 46%, rgba(255,255,255,0.05))` }}

@@ -12,6 +12,7 @@ import AchievementBadges from '@/components/dojo/AchievementBadges'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/types'
 import type { IslandItem } from '@/lib/constants/decor'
+import { tutorial } from '@/lib/tutorial'
 import { progressFromRow, START_PROGRESS, type IslandProgress } from '@/lib/island/progress'
 
 type PublicDojoProfile = Pick<Profile, 'id' | 'username' | 'level' | 'streak_count' | 'equipped' | 'avatar_url'>
@@ -64,6 +65,7 @@ export default function PublicDojoPage() {
                 if (user.id === profileData.id) {
                     setIsSelf(true)
                 } else {
+                    tutorial.complete(7)
                     const { data: status } = await supabase.rpc('get_honor_status', { target_user_id: profileData.id })
                     if (status) {
                         setHonorsLeft(status.honors_left)

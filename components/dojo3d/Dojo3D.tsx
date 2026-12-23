@@ -253,6 +253,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                     onClick={() => { setEditing(true); setHintVisible(false) }}
                     className="absolute right-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
                     aria-label="Decorar la isla"
+                    data-tutorial="decorate"
                 >
                     <span className="relative h-14 w-14 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 border-2 border-amber-200/60 shadow-[0_0_24px_rgba(245,158,11,0.55)] flex items-center justify-center text-black">
                         <Hammer size={24} strokeWidth={2.4} />

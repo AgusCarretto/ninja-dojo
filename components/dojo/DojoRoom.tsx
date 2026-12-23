@@ -6,6 +6,7 @@ import ScrollWall from '@/components/dojo/ScrollWall'
 import NeighborsStrip, { type Neighbor } from '@/components/dojo/NeighborsStrip'
 import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import { createClient } from '@/lib/supabase'
+import { tutorial } from '@/lib/tutorial'
 import { celebrate } from '@/lib/celebrate'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { IslandProgress } from '@/lib/island/progress'
@@ -53,6 +54,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                 const r = (n: number) => Math.round(n * 1000) / 1000
                 const prev = decorRef.current.find(i => i.id === id)
                 void save(id, { x: r(x), z: r(z), rot: r(rot % (Math.PI * 2)), placed: true }, prev)
+                tutorial.complete(6)
             },
             onStore: (id) => {
                 const prev = decorRef.current.find(i => i.id === id)
@@ -65,7 +67,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
         <div className="flex flex-col w-full">
 
             {/* DOJO 3D: isla, fuego de racha, ninja y los objetos comprados */}
-            <div className="relative w-full h-[70vh] min-h-[420px]">
+            <div className="relative w-full h-[70vh] min-h-[420px]" data-tutorial="island">
                 <Dojo3D
                     streak={streak}
                     backgroundId={equipped?.background}

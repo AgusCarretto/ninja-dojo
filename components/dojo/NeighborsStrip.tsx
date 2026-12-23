@@ -51,6 +51,7 @@ export default function NeighborsStrip({ neighbors }: { neighbors: Neighbor[] })
                         >
                             <Link
                                 href={`/dojo/${encodeURIComponent(n.username)}`}
+                                data-tutorial={i === 0 ? 'neighbor' : undefined}
                                 className="relative block w-[124px] rounded-2xl overflow-hidden border border-white/10 active:scale-95 transition-transform"
                                 style={{ background: `linear-gradient(160deg, hsl(${hue} 55% 22%), hsl(${hue + 30} 45% 10%) 70%)` }}
                             >
