@@ -7,9 +7,60 @@ import StreakWatcher from '@/components/dojo/StreakWatcher'
 import GoldDisplay from '@/components/dojo/GoldDisplay'
 import TopUserBar from '@/components/ui/TopUserBar'
 import DojoRoom from '@/components/dojo/DojoRoom'
+import type { IslandItem } from '@/lib/constants/decor'
+import type { Neighbor } from '@/components/dojo/NeighborsStrip'
 
 // Esta página es asíncrona porque busca datos en el servidor
-export default async function Home() {
+type ServerClient = Awaited<ReturnType<typeof createClient>>
+
+async function loadNeighbors(supabase: ServerClient, userId: string): Promise<Neighbor[]> {
+  const [{ data: sent }, { data: received }] = await Promise.all([
+    supabase.from('friendships').select('receiver_id').eq('sender_id', userId).eq('status', 'accepted'),
+    supabase.from('friendships').select('sender_id').eq('receiver_id', userId).eq('status', 'accepted'),
+  ])
+  const friendIds = new Set<string>([
+    ...(sent ?? []).map(r => r.receiver_id as string),
+    ...(received ?? []).map(r => r.sender_id as string),
+  ])
+
+  const cols = 'id, username, level, streak_count, avatar_url'
+  const [{ data: friends }, { data: top }] = await Promise.all([
+    friendIds.size
+      ? supabase.from('profiles').select(cols).in('id', [...friendIds])
+      : Promise.resolve({ data: [] as never[] }),
+    supabase.from('profiles').select(cols).neq('id', userId).order('streak_count', { ascending: false }).order('level', { ascending: false }).limit(10),
+  ])
+
+  const seen = new Set<string>()
+  const list = [...(friends ?? []), ...(top ?? [])].filter(p => {
+    if (!p.username || seen.has(p.id)) return false
+    seen.add(p.id)
+    return true
+  }).slice(0, 8)
+
+  const { data: decor } = list.length
+    ? await supabase.from('island_items').select('user_id').eq('placed', true).in('user_id', list.map(p => p.id))
+    : { data: [] as { user_id: string }[] }
+  const decorCount = new Map<string, number>()
+  for (const d of decor ?? []) decorCount.set(d.user_id, (decorCount.get(d.user_id) ?? 0) + 1)
+
+  return list.map(p => ({
+    id: p.id,
+    username: p.username,
+    level: p.level ?? 1,
+    streak_count: p.streak_count ?? 0,
+    avatar_url: p.avatar_url || null,
+    decor: decorCount.get(p.id) ?? 0,
+    friend: friendIds.has(p.id),
+  }))
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
+  const { decorar } = await searchParams
   const supabase = await createClient()
 
   // 1. Verificamos si hay usuario
@@ -25,6 +76,16 @@ export default async function Home() {
     .select('*')
     .eq('id', user.id)
     .single()
+
+  // 3. Los objetos de su isla (colocados y guardados)
+  const { data: decor } = await supabase
+    .from('island_items')
+    .select('id, item_id, x, z, rot, placed')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: true })
+
+  // 4. Islas vecinas: primero los aliados, después los de mejor racha
+  const neighbors = await loadNeighbors(supabase, user.id)
 
 
   // Si no hay perfil (error raro), mostramos datos default
@@ -48,6 +109,9 @@ export default async function Home() {
           dojoOwnerId={profile.id}
           currentUserId={user.id}
           isSelf={true}
+          initialDecor={(decor as IslandItem[] | null) ?? []}
+          startEditing={decorar === '1'}
+          neighbors={neighbors}
         />
 
         {currentStreak === 0 && (

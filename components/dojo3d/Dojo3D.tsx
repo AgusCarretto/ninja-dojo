@@ -7,6 +7,11 @@ import { useSoundContext } from '@/components/ui/SoundContext'
 import DojoBackground from '@/components/dojo/DojoBackground'
 import StreakFlame from '@/components/dojo/StreakFlame'
 import { getFlamePalette, getTheme } from './theme'
+import { Hammer } from 'lucide-react'
+import type { IslandItem } from '@/lib/constants/decor'
+import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
+
+export type { IslandEditorCallbacks }
 
 // three.js solo en el cliente y en un bundle aparte
 const DojoScene = dynamic(() => import('./DojoScene'), {
@@ -74,9 +79,13 @@ export interface Dojo3DProps {
     showPlaceName?: boolean
     showHint?: boolean
     className?: string
+    decor?: IslandItem[]                 // objetos de la isla (se dibujan los colocados)
+    editor?: IslandEditorCallbacks       // si viene, se puede decorar (solo el dueño)
+    startEditing?: boolean               // abrir directo en modo decorar (?decorar=1)
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '' }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false }: Dojo3DProps) {
+    const [editing, setEditing] = useState(!!editor && startEditing)
     const support = useWebGLSupport()
     const [active, setActive] = useState(true)
     const [hintVisible, setHintVisible] = useState(true)
@@ -102,6 +111,16 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
         return () => { io.disconnect(); document.removeEventListener('visibilitychange', onVis) }
     }, [])
 
+    // Decorando: pantalla completa, sin scroll de la página
+    useEffect(() => {
+        if (!editing) return
+        const prev = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        return () => { document.body.style.overflow = prev }
+    }, [editing])
+
+    const storedCount = decor ? decor.filter(i => !i.placed).length : 0
+
     const handleFireTap = () => {
         playWhoosh()
         setHintVisible(false)
@@ -117,7 +136,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     return (
         <div ref={wrapper} className={`relative w-full h-full overflow-hidden bg-zinc-950 ${className}`}>
             {support === 'webgl' && (
-                <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
+                <div className={`${editing ? 'fixed inset-0 z-[70] bg-zinc-950' : 'absolute inset-0'} transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
                     <DojoScene
                         streak={streak}
                         backgroundId={backgroundId}
@@ -126,7 +145,20 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         onFireTap={handleFireTap}
                         onNinjaTap={handleNinjaTap}
                         onReady={() => setReady(true)}
+                        decor={decor}
+                        editing={editing}
                     />
+                    {editing && editor && (
+                        <EditorHud
+                            items={decor ?? []}
+                            editor={editor}
+                            onExit={() => {
+                                setEditing(false)
+                                // si entró con ?decorar=1, que al recargar no vuelva a abrirse
+                                if (window.location.search.includes('decorar')) window.history.replaceState(null, '', window.location.pathname)
+                            }}
+                        />
+                    )}
                 </div>
             )}
 
@@ -156,7 +188,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
-            {support === 'webgl' && showCounter && (
+            {support === 'webgl' && showCounter && !editing && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center">
                     <div
                         key={pulse}
@@ -181,7 +213,25 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
-            {support === 'webgl' && showHint && hintVisible && (
+            {support === 'webgl' && editor && !editing && ready && (
+                <button
+                    onClick={() => { setEditing(true); setHintVisible(false) }}
+                    className="absolute right-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
+                    aria-label="Decorar la isla"
+                >
+                    <span className="relative h-14 w-14 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 border-2 border-amber-200/60 shadow-[0_0_24px_rgba(245,158,11,0.55)] flex items-center justify-center text-black">
+                        <Hammer size={24} strokeWidth={2.4} />
+                        {storedCount > 0 && (
+                            <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-zinc-950 animate-bounce">
+                                {storedCount}
+                            </span>
+                        )}
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Decorar</span>
+                </button>
+            )}
+
+            {support === 'webgl' && showHint && hintVisible && !editing && (
                 <div className="pointer-events-none absolute top-12 left-4 text-[10px] font-bold uppercase tracking-widest text-white/50 bg-black/30 px-3 py-1 rounded-full backdrop-blur-md animate-pulse">
                     Tocá el fuego · Deslizá para girar
                 </div>

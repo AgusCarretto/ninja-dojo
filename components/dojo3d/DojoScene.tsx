@@ -12,6 +12,9 @@ import IslandProps from './IslandProps'
 import Landscape from './Landscape'
 import Fire3D from './Fire3D'
 import Ninja from './Ninja'
+import IslandDecor from './IslandDecor'
+import { editorStore } from './editor/store'
+import type { IslandItem } from '@/lib/constants/decor'
 
 export interface DojoSceneProps {
     streak: number
@@ -21,6 +24,8 @@ export interface DojoSceneProps {
     onFireTap?: () => void
     onNinjaTap?: () => void
     onReady?: () => void        // se llama cuando ya se pintaron los primeros cuadros
+    decor?: IslandItem[]        // objetos comprados (se dibujan los colocados)
+    editing?: boolean           // modo decorar: cámara alta y controles de colocación
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -28,14 +33,16 @@ const FOV = 50
 
 // Cámara: se aleja o acerca según el aspecto (vertical en celu, horizontal en desktop),
 // gira con arrastre horizontal, vuelve sola al encuadre y entra con un barrido inicial.
-function CameraRig() {
+function CameraRig({ editing }: { editing: boolean }) {
     const { camera, gl, size } = useThree()
-    const state = useRef({ az: 0.9, targetAz: 0, dragging: false, lastX: 0, idle: 0, intro: 0 })
+    const state = useRef({ az: 0.9, targetAz: 0, dragging: false, lastX: 0, idle: 0, intro: 0, edit: 0, fx: 0, fz: 0, zoom: 1 })
+    const editingRef = useRef(editing)
+    useEffect(() => { editingRef.current = editing }, [editing])
 
     useEffect(() => {
         const el = gl.domElement
         const s = state.current
-        const down = (e: PointerEvent) => { s.dragging = true; s.lastX = e.clientX; s.idle = 0 }
+        const down = (e: PointerEvent) => { if (editingRef.current) return; s.dragging = true; s.lastX = e.clientX; s.idle = 0 }
         const move = (e: PointerEvent) => {
             if (!s.dragging) return
             const dx = e.clientX - s.lastX
@@ -62,9 +69,22 @@ function CameraRig() {
         const cam = camera as THREE.PerspectiveCamera
         const aspect = size.width / Math.max(size.height, 1)
 
-        // Distancia para que entre el ancho de la tarima + torii
-        const halfW = 3.3
-        const dist = THREE.MathUtils.clamp(halfW / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect), 9.5, 14.5)
+        // Modo decorar: transición suave a una vista alta de toda la isla
+        s.edit = THREE.MathUtils.damp(s.edit, editingRef.current ? 1 : 0, 4, delta)
+        const e = s.edit * s.edit * (3 - 2 * s.edit)
+
+        // Distancia para que entre el ancho de la tarima + torii (o la isla entera al decorar)
+        const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect
+        const playDist = THREE.MathUtils.clamp(3.3 / tanH, 9.5, 14.5)
+        const editDist = THREE.MathUtils.clamp(5.0 / tanH, 11, 21)
+        // con un objeto en la mano la cámara se acerca y lo sigue
+        const held = editingRef.current ? editorStore.held : null
+        if (!editorStore.dragging) {
+            s.fx = THREE.MathUtils.damp(s.fx, held ? held.x * 0.75 : 0, 3, delta)
+            s.fz = THREE.MathUtils.damp(s.fz, held ? held.z * 0.75 : 0, 3, delta)
+        }
+        s.zoom = THREE.MathUtils.damp(s.zoom, held ? 0.62 : 1, 3, delta)
+        const dist = THREE.MathUtils.lerp(playDist, editDist * s.zoom, e)
 
         // Intro (0 → 1 en ~2.4s, ease out)
         s.intro = Math.min(s.intro + delta / 2.4, 1)
@@ -72,22 +92,26 @@ function CameraRig() {
 
         // Vuelve al centro después de 3s sin tocar
         s.idle += delta
-        if (!s.dragging && s.idle > 3) s.targetAz *= Math.pow(0.35, delta)
+        if (editingRef.current) s.targetAz = editorStore.camAz
+        else if (!s.dragging && s.idle > 3) s.targetAz *= Math.pow(0.35, delta)
 
         s.az = THREE.MathUtils.damp(s.az, s.targetAz, s.dragging ? 12 : 3, delta)
         const t = performance.now() / 1000
-        const sway = Math.sin(t * 0.18) * 0.06
+        const sway = Math.sin(t * 0.18) * 0.06 * (1 - e)
 
         const az = s.az + sway + (1 - k) * 0.9
-        const el = THREE.MathUtils.lerp(0.8, 0.29, k)
+        const el = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.8, 0.29, k), 0.74, e)
         const d = dist * THREE.MathUtils.lerp(1.7, 1, k)
 
+        const ty = THREE.MathUtils.lerp(TARGET.y, -0.9, e)
+        const tx = TARGET.x + s.fx * e
+        const tz = TARGET.z + s.fz * e
         cam.position.set(
-            TARGET.x + Math.sin(az) * d * Math.cos(el),
-            TARGET.y + d * Math.sin(el),
-            TARGET.z + Math.cos(az) * d * Math.cos(el),
+            tx + Math.sin(az) * d * Math.cos(el),
+            ty + d * Math.sin(el),
+            tz + Math.cos(az) * d * Math.cos(el),
         )
-        cam.lookAt(TARGET)
+        cam.lookAt(tx, ty, tz)
     })
 
     return null
@@ -145,7 +169,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
     const intensity = getFlameIntensity(streak)
@@ -158,13 +182,13 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             frameloop={active ? 'always' : 'never'}
             camera={{ fov: FOV, near: 0.1, far: 220, position: [0, 8, 20] }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
-            style={{ touchAction: 'pan-y' }}
+            style={{ touchAction: editing ? 'none' : 'pan-y' }}
             onCreated={({ gl }) => { gl.toneMappingExposure = 1.05 }}
         >
             <ReadySignal onReady={onReady} />
             <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.75)} />
             <fog key={variant} attach="fog" args={[theme.fog, theme.fogNear, theme.fogFar]} />
-            <CameraRig />
+            <CameraRig editing={editing} />
             <Lights theme={theme} />
             <Sky theme={theme} />
             <Landscape variant={variant} theme={theme} />
@@ -172,15 +196,16 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                 <Island key={variant} theme={theme} />
                 <IslandProps variant={variant} theme={theme} />
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
-                    <Fire3D intensity={intensity} palette={palette} onTap={onFireTap} />
+                    <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />
                 </group>
                 <Ninja
                     position={[-1.15, DECK_TOP, 0.5]}
                     rotation={[0, 0.55, 0]}
                     awake={streak > 0}
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
-                    onTap={onNinjaTap}
+                    onTap={editing ? undefined : onNinjaTap}
                 />
+                <IslandDecor items={decor ?? []} editing={editing} />
             </Floating>
             <Particles theme={theme} />
         </Canvas>

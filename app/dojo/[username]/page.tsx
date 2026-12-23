@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import ScrollWall from '@/components/dojo/ScrollWall'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/types'
+import type { IslandItem } from '@/lib/constants/decor'
 
 type PublicDojoProfile = Pick<Profile, 'id' | 'username' | 'level' | 'streak_count' | 'equipped' | 'avatar_url'>
 
@@ -24,6 +25,7 @@ export default function PublicDojoPage() {
     const [isSelf, setIsSelf] = useState(false)
     const [honorsLeft, setHonorsLeft] = useState(3)
     const [alreadyGiven, setAlreadyGiven] = useState(false)
+    const [decor, setDecor] = useState<IslandItem[]>([])
 
     const supabase = createClient()
 
@@ -45,6 +47,14 @@ export default function PublicDojoPage() {
                 return
             }
             setProfile(profileData)
+
+            // Objetos colocados en su isla (los guardados no se ven)
+            const { data: decorData } = await supabase
+                .from('island_items')
+                .select('id, item_id, x, z, rot, placed')
+                .eq('user_id', profileData.id)
+                .eq('placed', true)
+            setDecor((decorData as IslandItem[] | null) ?? [])
 
             if (user) {
                 if (user.id === profileData.id) {
@@ -124,6 +134,7 @@ export default function PublicDojoPage() {
                         backgroundId={profile.equipped?.background}
                         fireColorId={profile.equipped?.flame}
                         showPlaceName={false}
+                        decor={decor}
                     />
                 </div>
 

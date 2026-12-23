@@ -1,17 +1,34 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import confetti from 'canvas-confetti'
 import useSound from 'use-sound'
 import { Flame, Sparkles, Mountain, Swords } from 'lucide-react'
-import Dojo3D from '@/components/dojo3d/Dojo3D'
+import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
+import type { IslandItem } from '@/lib/constants/decor'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
 import { useSoundContext } from '@/components/ui/SoundContext'
 
 const BACKGROUNDS = SHOP_ITEMS.filter(i => i.type === 'background')
 const FLAMES = SHOP_ITEMS.filter(i => i.type === 'flame')
+
+// Isla de ejemplo: algunos objetos colocados y otros guardados para probar el editor
+const DEMO_DECOR: IslandItem[] = [
+    { id: 'd1', item_id: 'decor_sakura', x: -3.6, z: 0.6, rot: 0.4, placed: true },
+    { id: 'd2', item_id: 'decor_stone_lantern', x: 1.3, z: 3.0, rot: -0.3, placed: true },
+    { id: 'd3', item_id: 'decor_bonsai', x: -1.6, z: 3.0, rot: 0.5, placed: true },
+    { id: 'd4', item_id: 'decor_dummy', x: 3.5, z: 0.2, rot: -0.8, placed: true },
+    { id: 'd5', item_id: 'decor_paper_lantern', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd6', item_id: 'decor_maneki', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd7', item_id: 'decor_kitsune', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd8', item_id: 'decor_kitsune', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd9', item_id: 'decor_dragon', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd10', item_id: 'decor_bell', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd11', item_id: 'decor_koinobori', x: 0, z: 0, rot: 0, placed: false },
+    { id: 'd12', item_id: 'decor_chest', x: 0, z: 0, rot: 0, placed: false },
+]
 
 const STREAK_PRESETS = [
     { value: 0, label: 'Apagado' },
@@ -46,6 +63,13 @@ export default function DemoClient() {
 
     const palette = getFlamePalette(streak, flame)
 
+    // En la demo la isla se guarda solo en memoria
+    const [decor, setDecor] = useState<IslandItem[]>(DEMO_DECOR)
+    const editor: IslandEditorCallbacks = useMemo(() => ({
+        onPlace: (id, x, z, rot) => setDecor(list => list.map(i => (i.id === id ? { ...i, x, z, rot, placed: true } : i))),
+        onStore: (id) => setDecor(list => list.map(i => (i.id === id ? { ...i, placed: false } : i))),
+    }), [])
+
     const completeMission = () => {
         const next = streak + 1
         setStreak(next)
@@ -69,7 +93,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>

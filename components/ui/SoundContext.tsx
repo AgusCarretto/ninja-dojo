@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useRef } from "react";
 import useSound from "use-sound";
+import { setSfxMuted } from "@/lib/sfx";
 
 interface SoundContextType {
     isMuted: boolean;
@@ -27,6 +28,7 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
 
     // Handle Mute State
     useEffect(() => {
+        setSfxMuted(isMuted);
         if (sound) {
             sound.mute(isMuted);
         }
