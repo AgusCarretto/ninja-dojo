@@ -8,6 +8,7 @@ import DojoLoader from '@/components/ui/DojoLoader'
 import Dojo3D from '@/components/dojo3d/Dojo3D'
 import { toast } from 'sonner'
 import ScrollWall from '@/components/dojo/ScrollWall'
+import AchievementBadges from '@/components/dojo/AchievementBadges'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/types'
 import type { IslandItem } from '@/lib/constants/decor'
@@ -124,6 +125,9 @@ export default function PublicDojoPage() {
                         <span className="text-[10px] font-black text-primary mt-2 mr-2 bg-black/60 px-3 py-1 rounded-full border border-primary/20 backdrop-blur-md uppercase tracking-widest">
                             Nivel {profile.level}
                         </span>
+                        <div className="mt-2">
+                            <AchievementBadges userId={profile.id} />
+                        </div>
                     </div>
                 </header>
 

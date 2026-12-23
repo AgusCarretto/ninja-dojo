@@ -1,0 +1,145 @@
+/* Keyframes y piezas de los efectos de recompensa (monedas, medallas, pergaminos).
+   Solo animamos transform/opacity para que vaya a 60fps en celulares. */
+
+/* ---------- Moneda ---------- */
+.coinSpin {
+    animation: coinSpin 0.62s linear infinite;
+    will-change: transform;
+}
+
+@keyframes coinSpin {
+    0%, 100% { transform: scaleX(1); }
+    50% { transform: scaleX(0.14); }
+}
+
+/* ---------- Medalla ---------- */
+.rays {
+    animation: spin 9s linear infinite;
+    will-change: transform;
+}
+
+.raysReverse {
+    animation: spin 14s linear infinite reverse;
+    will-change: transform;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Barrido de brillo (una vez) */
+.shine {
+    animation: shine 1.1s cubic-bezier(0.4, 0, 0.2, 1) 0.35s 1 both;
+    will-change: transform;
+}
+
+@keyframes shine {
+    from { transform: translateX(-140%) skewX(-20deg); }
+    to { transform: translateX(260%) skewX(-20deg); }
+}
+
+/* Brillo que pasa cada tanto (medallas desbloqueadas en la grilla) */
+.shineLoop {
+    animation: shineLoop 4.5s ease-in-out infinite;
+    will-change: transform;
+}
+
+@keyframes shineLoop {
+    0%, 70% { transform: translateX(-160%) skewX(-20deg); }
+    100% { transform: translateX(260%) skewX(-20deg); }
+}
+
+/* Barra de tiempo del banner */
+.timer {
+    transform-origin: left center;
+    animation: timer var(--fx-timer, 2600ms) linear both;
+}
+
+@keyframes timer {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+/* Flotar suave (estado vacío del muro) */
+.float {
+    animation: float 3.2s ease-in-out infinite;
+}
+
+@keyframes float {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+/* ---------- Corte de katana sobre la misión ---------- */
+.slash {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: slashDraw 0.22s cubic-bezier(0.6, 0, 0.2, 1) forwards, slashFade 0.5s ease-out 0.3s forwards;
+}
+
+@keyframes slashDraw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes slashFade {
+    to { opacity: 0; }
+}
+
+.strike {
+    transform-origin: left center;
+    animation: strike 0.32s cubic-bezier(0.6, 0, 0.2, 1) 0.12s both;
+}
+
+@keyframes strike {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+/* ---------- Texto con contorno (los "+N") ---------- */
+.outlined {
+    paint-order: stroke fill;
+    -webkit-text-stroke: var(--fx-stroke, 5px) var(--fx-stroke-color, #3b1a04);
+}
+
+/* ---------- Papel de pergamino ---------- */
+.paper {
+    background-color: #f1e3c2;
+    background-image:
+        radial-gradient(ellipse at 18% 22%, rgba(255, 255, 255, 0.55), transparent 45%),
+        radial-gradient(ellipse at 85% 80%, rgba(160, 110, 50, 0.22), transparent 55%),
+        radial-gradient(circle at 70% 30%, rgba(180, 130, 70, 0.12), transparent 30%),
+        radial-gradient(circle at 25% 75%, rgba(180, 130, 70, 0.1), transparent 25%),
+        repeating-linear-gradient(97deg, rgba(120, 80, 30, 0.035) 0 1px, transparent 1px 5px),
+        repeating-linear-gradient(3deg, rgba(120, 80, 30, 0.03) 0 1px, transparent 1px 7px);
+    box-shadow:
+        inset 0 10px 12px -8px rgba(90, 55, 20, 0.45),
+        inset 0 -10px 12px -8px rgba(90, 55, 20, 0.45),
+        inset 8px 0 14px -10px rgba(90, 55, 20, 0.35),
+        inset -8px 0 14px -10px rgba(90, 55, 20, 0.35);
+}
+
+.rod {
+    background: linear-gradient(180deg, #b07a43 0%, #7a4a20 45%, #4a2a10 100%);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 220, 170, 0.35);
+}
+
+.rodCap {
+    background: radial-gradient(circle at 35% 30%, #e0a868 0%, #8a521f 55%, #3b2008 100%);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* Muro de madera oscura detrás de los pergaminos */
+.wall {
+    background-color: #120d0a;
+    background-image:
+        radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.1), transparent 60%),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 64px),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0 2px, transparent 2px 64px),
+        linear-gradient(180deg, #19120d 0%, #0d0a08 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .coinSpin, .rays, .raysReverse, .shineLoop, .float {
+        animation: none;
+    }
+}

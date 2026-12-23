@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
 import { SHOP_ITEMS, ShopItem } from '@/lib/constants/items'
+import type { DecorItem } from '@/lib/constants/decor'
+import type { UnlockedAchievement } from '@/lib/constants/achievements'
 import { Coins, Lock, CheckCircle2, ShoppingBag, Image as ImageIcon, Sparkles, Flame } from 'lucide-react'
 import TopUserBar from '@/components/ui/TopUserBar'
 import DojoLoader from '@/components/ui/DojoLoader'
@@ -11,8 +13,31 @@ import { toast } from 'sonner'
 import type { EquippedItems, Profile } from '@/lib/types'
 import SpriteItem from '@/components/ui/SpriteItem'
 import DojoBackground from '@/components/dojo/DojoBackground'
+import DecorShop, { type DecorBuyResult } from '@/components/shop/DecorShop'
+import { IslandIcon } from '@/components/shop/decor-ui'
 
-type Category = 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
+type Category = 'isla' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
+
+interface IslandInventory {
+    counts: Record<string, number>   // item_id -> cuántos tiene
+    stored: number                   // comprados sin colocar
+}
+
+interface BuyItemResponse {
+    success?: boolean
+    message?: string
+    island_item_id?: string
+    gold?: number
+    achievements?: UnlockedAchievement[] | null
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+    if (error && typeof error === 'object' && 'message' in error) {
+        const message = (error as { message: unknown }).message
+        if (typeof message === 'string' && message) return message
+    }
+    return fallback
+}
 
 const fitScale = (w: number, h: number, target = 104) => Math.max(1, Math.floor(target / Math.max(w, h)))
 
@@ -20,26 +45,41 @@ export default function ShopPage() {
     const [profile, setProfile] = useState<Profile | null>(null)
     const [loading, setLoading] = useState(true)
     const [actionLoading, setActionLoading] = useState<string | null>(null)
-    const [activeCategory, setActiveCategory] = useState<Category>('background')
+    const [activeCategory, setActiveCategory] = useState<Category>('isla')
+    const [island, setIsland] = useState<IslandInventory>({ counts: {}, stored: 0 })
+    const [decorBusy, setDecorBusy] = useState<string | null>(null)
 
-    const supabase = createClient()
+    const [supabase] = useState(() => createClient())
 
-    const fetchProfile = async () => {
+    // Perfil + objetos de la isla (para "Tenés ×2" y los guardados)
+    const fetchProfile = useCallback(async () => {
         const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
+        if (!user) { setLoading(false); return }
 
-        const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+        const [{ data }, { data: islandRows }] = await Promise.all([
+            supabase.from('profiles').select('*').eq('id', user.id).single(),
+            supabase.from('island_items').select('id, item_id, placed').eq('user_id', user.id),
+        ])
         if (data) {
             if (!data.purchased_items) data.purchased_items = []
             if (!data.equipped) data.equipped = {}
         }
+        if (islandRows) {
+            const counts: Record<string, number> = {}
+            let stored = 0
+            for (const row of islandRows as { item_id: string; placed: boolean }[]) {
+                counts[row.item_id] = (counts[row.item_id] ?? 0) + 1
+                if (!row.placed) stored++
+            }
+            setIsland({ counts, stored })
+        }
         setProfile(data)
         setLoading(false)
-    }
+    }, [supabase])
 
     useEffect(() => {
-        fetchProfile()
-    }, [])
+        void fetchProfile()
+    }, [fetchProfile])
 
     const defaultItems = ['bg_mountain', 'mat_default']
 
@@ -70,6 +110,28 @@ export default function ShopPage() {
         }
     }
 
+    // Objetos 3D de la isla: se pueden comprar varias veces
+    const handleBuyDecor = async (item: DecorItem): Promise<DecorBuyResult> => {
+        if (!profile) return { ok: false, error: 'No se pudo cargar tu perfil.' }
+        setDecorBusy(item.id)
+        try {
+            const { data, error } = await supabase.rpc('buy_item', { item_id: item.id })
+            if (error) throw error
+            const result = (data ?? {}) as BuyItemResponse
+            if (result.success === false) throw new Error(result.message || 'El mercader rechazó la transacción.')
+
+            // al instante en pantalla; después se confirma con el servidor
+            setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - item.price } : p)
+            setIsland(s => ({ counts: { ...s.counts, [item.id]: (s.counts[item.id] ?? 0) + 1 }, stored: s.stored + 1 }))
+            void fetchProfile()
+            return { ok: true, achievements: result.achievements ?? null }
+        } catch (error) {
+            return { ok: false, error: errorMessage(error, 'El mercader rechazó la transacción.') }
+        } finally {
+            setDecorBusy(null)
+        }
+    }
+
     const handleEquip = async (item: ShopItem) => {
         if (!profile) return
         setActionLoading(item.id)
@@ -93,6 +155,7 @@ export default function ShopPage() {
     const filteredItems = SHOP_ITEMS.filter(item => item.type === activeCategory)
 
     const categories: { id: Category, label: string, icon: React.ReactNode }[] = [
+        { id: 'isla', label: 'Isla', icon: <IslandIcon size={16} /> },
         { id: 'background', label: 'Fondos', icon: <ImageIcon size={16} /> },
         { id: 'flame', label: 'Colores', icon: <Flame size={16} /> },
         { id: 'consumable', label: 'Amuletos', icon: <Sparkles size={16} /> },
@@ -110,7 +173,7 @@ export default function ShopPage() {
                         <h1 className="text-2xl font-black uppercase tracking-tighter text-amber-500 flex items-center gap-2">
                             <ShoppingBag className="text-amber-500" /> Mercado
                         </h1>
-                        <p className="text-sm text-text-secondary">Invierte tu oro en la gloria de tu Dojo.</p>
+                        <p className="text-sm text-text-secondary">Invertí tu oro en la gloria de tu dojo.</p>
                     </div>
                 </header>
 
@@ -130,6 +193,16 @@ export default function ShopPage() {
                     ))}
                 </div>
 
+                {activeCategory === 'isla' ? (
+                    <DecorShop
+                        gold={profile.gold}
+                        level={profile.level}
+                        ownedCounts={island.counts}
+                        storedCount={island.stored}
+                        onBuy={handleBuyDecor}
+                        busyId={decorBusy}
+                    />
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {filteredItems.map((item) => {
                         const owned = isOwned(item.id)
@@ -258,6 +331,7 @@ export default function ShopPage() {
                         )
                     })}
                 </div>
+                )}
             </div>
         </main>
     )

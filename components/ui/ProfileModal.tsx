@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, User, ChartBar, Award, Lock, CheckCircle2, Bell, BellOff } from 'lucide-react'
+import { X, User, ChartBar, Award, Lock, CheckCircle2, Bell, BellOff, Medal, Loader2 } from 'lucide-react'
 import AttributeRadar from '@/components/dojo/AttributeRadar'
+import AchievementsGrid from '@/components/dojo/AchievementsGrid'
 import { PROFILE_TITLES } from '@/lib/constants/titles'
 import { createClient } from '@/lib/supabase'
 import { toast } from 'sonner'
@@ -18,13 +19,22 @@ interface ProfileModalProps {
     onUpdateProfile?: (newProfile: Profile) => void
 }
 
-type Tab = 'stats' | 'titles'
+type Tab = 'stats' | 'titles' | 'achievements'
+
+interface AchievementsData {
+    ids: string[]
+    dates: Record<string, string>
+    stats: Record<string, number> | null
+}
 
 export default function ProfileModal({ isOpen, onClose, profile, onUpdateProfile }: ProfileModalProps) {
     const [activeTab, setActiveTab] = useState<Tab>('stats')
     const [loading, setLoading] = useState(false)
     const [pushEnabled, setPushEnabled] = useState<boolean | null>(null)
     const [pushLoading, setPushLoading] = useState(false)
+    const [achievements, setAchievements] = useState<AchievementsData | null>(null)
+    const [achievementsLoading, setAchievementsLoading] = useState(false)
+    const [achievementsError, setAchievementsError] = useState(false)
     const supabase = createClient()
     const [playEquip] = useSound('/sounds/shwing.mp3', { volume: 0.5 })
 
@@ -32,6 +42,35 @@ export default function ProfileModal({ isOpen, onClose, profile, onUpdateProfile
         if (!isOpen || !isPushSupported()) return
         getExistingSubscription().then((sub) => setPushEnabled(!!sub))
     }, [isOpen])
+
+    // Se carga al abrir la pestaña (siempre fresco: puede haber logros nuevos)
+    const loadAchievements = async () => {
+        if (!profile || achievementsLoading) return
+        setAchievementsLoading(true)
+        setAchievementsError(false)
+        try {
+            const [{ data: rows, error }, { data: stats }] = await Promise.all([
+                supabase.from('user_achievements').select('achievement_id, unlocked_at').eq('user_id', profile.id),
+                supabase.rpc('get_my_stats'),
+            ])
+            if (error) throw error
+            const list = (rows as { achievement_id: string; unlocked_at: string }[] | null) ?? []
+            setAchievements({
+                ids: list.map(r => r.achievement_id),
+                dates: Object.fromEntries(list.map(r => [r.achievement_id, r.unlocked_at])),
+                stats: (stats as Record<string, number> | null) ?? null,
+            })
+        } catch {
+            setAchievementsError(true)
+        } finally {
+            setAchievementsLoading(false)
+        }
+    }
+
+    const openTab = (tab: Tab) => {
+        setActiveTab(tab)
+        if (tab === 'achievements') loadAchievements()
+    }
 
     const handleTogglePush = async () => {
         if (!profile) return
@@ -91,7 +130,7 @@ export default function ProfileModal({ isOpen, onClose, profile, onUpdateProfile
                     equipped: newEquipped
                 })
             }
-        } catch (error) {
+        } catch {
             toast.error('Error al equipar el título')
         } finally {
             setLoading(false)
@@ -165,20 +204,20 @@ export default function ProfileModal({ isOpen, onClose, profile, onUpdateProfile
 
                 {/* Tabs */}
                 <div className="flex border-b border-white/5">
-                    <button
-                        onClick={() => setActiveTab('stats')}
-                        className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2
-                            ${activeTab === 'stats' ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-text-secondary hover:text-white hover:bg-white/5'}`}
-                    >
-                        <ChartBar size={16} /> Estadísticas
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('titles')}
-                        className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2
-                            ${activeTab === 'titles' ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-text-secondary hover:text-white hover:bg-white/5'}`}
-                    >
-                        <Award size={16} /> Títulos
-                    </button>
+                    {([
+                        { id: 'stats', label: 'Estadísticas', icon: ChartBar },
+                        { id: 'titles', label: 'Títulos', icon: Award },
+                        { id: 'achievements', label: 'Logros', icon: Medal },
+                    ] as const).map(({ id, label, icon: Icon }) => (
+                        <button
+                            key={id}
+                            onClick={() => openTab(id)}
+                            className={`flex-1 min-w-0 px-1 py-3 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap transition-colors flex items-center justify-center gap-1
+                            ${activeTab === id ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-text-secondary hover:text-white hover:bg-white/5'}`}
+                        >
+                            <Icon size={14} className="shrink-0" /> {label}
+                        </button>
+                    ))}
                 </div>
 
                 {/* Content Area */}
@@ -211,6 +250,36 @@ export default function ProfileModal({ isOpen, onClose, profile, onUpdateProfile
                                         <p className="text-[10px] text-text-secondary uppercase font-bold tracking-wider">XP Total</p>
                                     </div>
                                 </div>
+                            </motion.div>
+                        ) : activeTab === 'achievements' ? (
+                            <motion.div
+                                key="achievements"
+                                initial={{ opacity: 0, x: 20 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: -20 }}
+                            >
+                                {achievements ? (
+                                    <AchievementsGrid
+                                        unlockedIds={achievements.ids}
+                                        unlockedAt={achievements.dates}
+                                        stats={achievements.stats}
+                                    />
+                                ) : achievementsError ? (
+                                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-text-secondary">
+                                        <p className="text-xs">No se pudieron cargar los logros.</p>
+                                        <button
+                                            onClick={loadAchievements}
+                                            className="rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs font-bold text-primary"
+                                        >
+                                            Reintentar
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col items-center justify-center gap-2 py-16 text-text-secondary">
+                                        <Loader2 size={22} className="animate-spin text-primary" />
+                                        <p className="text-xs">Buscando tus logros...</p>
+                                    </div>
+                                )}
                             </motion.div>
                         ) : (
                             <motion.div

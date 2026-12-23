@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from 'sonner'
 import BottomNav from "@/components/ui/BottomNav";
 import { SoundProvider } from "@/components/ui/SoundContext";
+import Celebrations from "@/components/fx/Celebrations";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -66,6 +67,7 @@ export default function RootLayout({
         <SoundProvider>
           {children}
           <BottomNav />
+          <Celebrations />
           <Toaster
             position="bottom-left"  // Abajo a la izquierda
             offset="120px"          // <--- IMPORTANTE: Esto las levanta por encima del menú
