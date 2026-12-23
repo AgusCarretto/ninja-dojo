@@ -8,6 +8,8 @@ import { getFlameIntensity, getFlamePalette, getTheme } from './theme'
 import Sky from './Sky'
 import Island, { DECK_TOP } from './Island'
 import Particles from './Particles'
+import IslandProps from './IslandProps'
+import Landscape from './Landscape'
 import Fire3D from './Fire3D'
 import Ninja from './Ninja'
 
@@ -21,7 +23,7 @@ export interface DojoSceneProps {
     onReady?: () => void        // se llama cuando ya se pintaron los primeros cuadros
 }
 
-const TARGET = new THREE.Vector3(0, 0.95, 0)
+const TARGET = new THREE.Vector3(0, 1.45, 0)
 const FOV = 50
 
 // Cámara: se aleja o acerca según el aspecto (vertical en celu, horizontal en desktop),
@@ -61,8 +63,8 @@ function CameraRig() {
         const aspect = size.width / Math.max(size.height, 1)
 
         // Distancia para que entre el ancho de la tarima + torii
-        const halfW = 2.85
-        const dist = THREE.MathUtils.clamp(halfW / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect), 8.2, 12.5)
+        const halfW = 3.3
+        const dist = THREE.MathUtils.clamp(halfW / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect), 9.5, 14.5)
 
         // Intro (0 → 1 en ~2.4s, ease out)
         s.intro = Math.min(s.intro + delta / 2.4, 1)
@@ -77,7 +79,7 @@ function CameraRig() {
         const sway = Math.sin(t * 0.18) * 0.06
 
         const az = s.az + sway + (1 - k) * 0.9
-        const el = THREE.MathUtils.lerp(0.75, 0.3, k)
+        const el = THREE.MathUtils.lerp(0.8, 0.29, k)
         const d = dist * THREE.MathUtils.lerp(1.7, 1, k)
 
         cam.position.set(
@@ -97,10 +99,10 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
         const l = key.current
         if (!l) return
         l.shadow.mapSize.set(1024, 1024)
-        l.shadow.camera.left = -6
-        l.shadow.camera.right = 6
-        l.shadow.camera.top = 6
-        l.shadow.camera.bottom = -6
+        l.shadow.camera.left = -8.5
+        l.shadow.camera.right = 8.5
+        l.shadow.camera.top = 8.5
+        l.shadow.camera.bottom = -8.5
         l.shadow.camera.near = 1
         l.shadow.camera.far = 40
         l.shadow.bias = -0.0008
@@ -154,7 +156,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             shadows="percentage"
             dpr={[1, dpr]}
             frameloop={active ? 'always' : 'never'}
-            camera={{ fov: FOV, near: 0.1, far: 200, position: [0, 6, 16] }}
+            camera={{ fov: FOV, near: 0.1, far: 220, position: [0, 8, 20] }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
             style={{ touchAction: 'pan-y' }}
             onCreated={({ gl }) => { gl.toneMappingExposure = 1.05 }}
@@ -165,8 +167,10 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             <CameraRig />
             <Lights theme={theme} />
             <Sky theme={theme} />
+            <Landscape variant={variant} theme={theme} />
             <Floating>
-                <Island theme={theme} />
+                <Island key={variant} theme={theme} />
+                <IslandProps variant={variant} theme={theme} />
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
                     <Fire3D intensity={intensity} palette={palette} onTap={onFireTap} />
                 </group>

@@ -34,7 +34,7 @@ export interface SceneTheme {
 export const THEMES: Record<BgVariant, SceneTheme> = {
     sunrise: {
         skyTop: '#1a1236', skyHorizon: '#e8823a', skyBottom: '#4a2145',
-        fog: '#7a3a4a', fogNear: 14, fogFar: 42,
+        fog: '#7a3a4a', fogNear: 21, fogFar: 67,
         ambient: 0.45, hemiSky: '#ffb38a', hemiGround: '#2a1f3d',
         keyColor: '#ffb070', keyIntensity: 1.6, keyPosition: [-8, 6, -10],
         celestial: 'sun', celestialColor: '#ffd08a',
@@ -43,7 +43,7 @@ export const THEMES: Record<BgVariant, SceneTheme> = {
     },
     bamboo_night: {
         skyTop: '#050a1c', skyHorizon: '#1f5568', skyBottom: '#0a1128',
-        fog: '#10283a', fogNear: 12, fogFar: 38,
+        fog: '#10283a', fogNear: 18, fogFar: 61,
         ambient: 0.35, hemiSky: '#6fb7d6', hemiGround: '#0a1f14',
         keyColor: '#bfe3ff', keyIntensity: 0.9, keyPosition: [6, 9, -8],
         celestial: 'moon', celestialColor: '#f5edd6',
@@ -52,7 +52,7 @@ export const THEMES: Record<BgVariant, SceneTheme> = {
     },
     temple_fire: {
         skyTop: '#0a0503', skyHorizon: '#c73e1d', skyBottom: '#2b0a08',
-        fog: '#3a0e08', fogNear: 10, fogFar: 36,
+        fog: '#3a0e08', fogNear: 15, fogFar: 58,
         ambient: 0.4, hemiSky: '#ff7a3a', hemiGround: '#1a0503',
         keyColor: '#ff8a4a', keyIntensity: 1.3, keyPosition: [0, 5, -12],
         celestial: 'none', celestialColor: '#ff6a2a',
@@ -61,7 +61,7 @@ export const THEMES: Record<BgVariant, SceneTheme> = {
     },
     starry_night: {
         skyTop: '#02030a', skyHorizon: '#1a2340', skyBottom: '#04050d',
-        fog: '#0a0f24', fogNear: 14, fogFar: 44,
+        fog: '#0a0f24', fogNear: 21, fogFar: 70,
         ambient: 0.45, hemiSky: '#8a9aff', hemiGround: '#141a30',
         keyColor: '#aab8ff', keyIntensity: 1.0, keyPosition: [-6, 10, -6],
         celestial: 'moon', celestialColor: '#e8ecff',
@@ -70,7 +70,7 @@ export const THEMES: Record<BgVariant, SceneTheme> = {
     },
     dawn_mist: {
         skyTop: '#4a4560', skyHorizon: '#d8c8c8', skyBottom: '#8a8296',
-        fog: '#a89eae', fogNear: 8, fogFar: 30,
+        fog: '#a89eae', fogNear: 12, fogFar: 48,
         ambient: 0.6, hemiSky: '#f0e4e8', hemiGround: '#4a4558',
         keyColor: '#ffe8d8', keyIntensity: 1.0, keyPosition: [-8, 7, -6],
         celestial: 'sun', celestialColor: '#fff2e0',

@@ -15,14 +15,14 @@ const PETAL_COLORS: Record<Exclude<SceneTheme['petals'], 'none'>, string> = {
 
 // Pétalos/hojas/ceniza cayendo en espiral alrededor de la isla (todo en GPU)
 function Falling({ kind }: { kind: Exclude<SceneTheme['petals'], 'none'> }) {
-    const count = kind === 'ash' ? 140 : 90
+    const count = kind === 'ash' ? 180 : 130
     const { geometry, material } = useMemo(() => {
         const rand = makeRandom(count + kind.length)
         const seeds = new Float32Array(count * 4)
         const positions = new Float32Array(count * 3)
         for (let i = 0; i < count; i++) {
-            seeds[i * 4] = (rand() - 0.5) * 11      // x
-            seeds[i * 4 + 1] = (rand() - 0.5) * 9   // z
+            seeds[i * 4] = (rand() - 0.5) * 16      // x
+            seeds[i * 4 + 1] = (rand() - 0.5) * 14   // z
             seeds[i * 4 + 2] = rand()               // fase de caída
             seeds[i * 4 + 3] = 0.6 + rand() * 0.8   // velocidad
         }
@@ -104,7 +104,7 @@ export default function Particles({ theme }: { theme: SceneTheme }) {
         <>
             {theme.petals !== 'none' && <Falling kind={theme.petals} />}
             {night && (
-                <Sparkles count={40} scale={[9, 3, 7]} position={[0, 1.4, 0]} size={3} speed={0.35} color="#d8ff8a" opacity={0.9} />
+                <Sparkles count={60} scale={[13, 3, 11]} position={[0, 1.4, 0]} size={3} speed={0.35} color="#d8ff8a" opacity={0.9} />
             )}
         </>
     )

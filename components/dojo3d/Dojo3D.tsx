@@ -146,7 +146,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
 
             {/* viñeta para que el HUD se lea sobre cualquier cielo */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/50 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
 
             {showPlaceName && (
                 <div className="pointer-events-none absolute top-4 left-4">

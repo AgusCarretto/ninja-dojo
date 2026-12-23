@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { SceneTheme } from './theme'
-import { getSoftTexture } from './textures'
+import { getSoftTexture, makeRandom } from './textures'
+import { ISLAND_RADIUS, ISLAND_SEGMENTS, TREE_SPOTS, isOccupied } from './layout'
+import StaticBatch from './StaticBatch'
 
 // Altura de la superficie de la tarima: el fuego y el ninja se apoyan acá.
 export const DECK_TOP = 0.22
@@ -17,15 +19,15 @@ function hash3(x: number, y: number, z: number) {
 
 function useRockGeometry() {
     return useMemo(() => {
-        const g = new THREE.CylinderGeometry(4.05, 0.35, 3.6, 16, 6, false)
+        const g = new THREE.CylinderGeometry(ISLAND_RADIUS - 0.05, 0.5, 5.0, ISLAND_SEGMENTS, 8, false)
         const pos = g.attributes.position as THREE.BufferAttribute
         const v = new THREE.Vector3()
         for (let i = 0; i < pos.count; i++) {
             v.fromBufferAttribute(pos, i)
             const key = [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100] as const
-            if (v.y < 1.79) {
+            if (v.y < 2.49) {
                 const n = hash3(key[0], key[1], key[2])
-                const depth = (1.8 - v.y) / 3.6 // más irregular hacia abajo
+                const depth = (2.5 - v.y) / 5.0 // más irregular hacia abajo
                 const r = 1 + (n - 0.5) * (0.35 + depth * 0.4)
                 v.x *= r
                 v.z *= r
@@ -33,9 +35,56 @@ function useRockGeometry() {
             }
             pos.setXYZ(i, v.x, v.y, v.z)
         }
+        // Vetas por altura (estratos) y más oscuro hacia la punta: multiplica el color del tema
+        const colors = new Float32Array(pos.count * 3)
+        for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i)
+            const n = hash3(Math.round(pos.getX(i) * 10), Math.round(y * 10), Math.round(pos.getZ(i) * 10))
+            const band = 0.82 + 0.18 * Math.sin(y * 3.4 + n * 1.5)
+            const depth = 0.55 + 0.45 * THREE.MathUtils.clamp((y + 2.5) / 5, 0, 1)
+            const k = band * depth
+            // cerca del borde superior un tinte tierra cálido
+            const warm = THREE.MathUtils.smoothstep(y, 1.6, 2.5) * 0.25
+            colors[i * 3] = k * (1 + warm * 0.6)
+            colors[i * 3 + 1] = k * (1 + warm * 0.2)
+            colors[i * 3 + 2] = k * (1 - warm * 0.3)
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
         g.computeVertexNormals()
         return g
     }, [])
+}
+
+// Pasto que "chorrea" por el borde de la isla, estilo isla flotante de dibujo animado
+function GrassDrips({ color }: { color: string }) {
+    const ref = useRef<THREE.InstancedMesh>(null)
+    const count = 56
+    useEffect(() => {
+        const mesh = ref.current
+        if (!mesh) return
+        const m = new THREE.Matrix4()
+        const q = new THREE.Quaternion()
+        const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)
+        const p = new THREE.Vector3()
+        const sc = new THREE.Vector3()
+        for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + hash3(i, 7, 3) * 0.08
+            const len = 0.18 + hash3(i, 1, 9) * 0.5
+            const w = 0.14 + hash3(3, i, 5) * 0.14
+            p.set(Math.sin(a) * (ISLAND_RADIUS + 0.04), -0.12 - len / 2, Math.cos(a) * (ISLAND_RADIUS + 0.04))
+            q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(flip)
+            sc.set(w, len, w)
+            m.compose(p, q, sc)
+            mesh.setMatrixAt(i, m)
+        }
+        mesh.instanceMatrix.needsUpdate = true
+    }, [])
+    return (
+        <instancedMesh ref={ref} args={[undefined, undefined, count]}>
+            <coneGeometry args={[1, 1, 5]} />
+            <meshStandardMaterial color={color} flatShading roughness={0.9} />
+        </instancedMesh>
+    )
 }
 
 function Rock({ theme }: { theme: SceneTheme }) {
@@ -44,19 +93,20 @@ function Rock({ theme }: { theme: SceneTheme }) {
     return (
         <group>
             {/* cuerpo de roca */}
-            <mesh geometry={geometry} position={[0, -2.0, 0]} receiveShadow>
-                <meshStandardMaterial color={theme.rock} flatShading roughness={0.95} />
+            <mesh geometry={geometry} position={[0, -2.8, 0]} receiveShadow>
+                <meshStandardMaterial color={theme.rock} vertexColors flatShading roughness={0.95} />
             </mesh>
             {/* capa de tierra */}
             <mesh position={[0, -0.22, 0]}>
-                <cylinderGeometry args={[4.22, 4.1, 0.2, 16]} />
+                <cylinderGeometry args={[ISLAND_RADIUS + 0.02, ISLAND_RADIUS - 0.1, 0.2, ISLAND_SEGMENTS]} />
                 <meshStandardMaterial color="#5a3e2e" flatShading roughness={1} />
             </mesh>
             {/* pasto */}
             <mesh position={[0, -0.06, 0]} receiveShadow>
-                <cylinderGeometry args={[4.3, 4.22, 0.14, 16]} />
+                <cylinderGeometry args={[ISLAND_RADIUS + 0.1, ISLAND_RADIUS + 0.02, 0.14, ISLAND_SEGMENTS]} />
                 <meshStandardMaterial color={theme.grass} flatShading roughness={0.9} />
             </mesh>
+            <GrassDrips color={theme.grass} />
         </group>
     )
 }
@@ -265,18 +315,18 @@ function BambooGrove({ position }: { position: [number, number, number] }) {
         z: (hash3(9, i, 2) - 0.5) * 1.1,
         h: 3.2 + hash3(i, i, 4) * 1.8,
         r: 0.05 + hash3(4, i, 1) * 0.03,
-        phase: i * 1.7,
     })), [])
+    const seed = position[0] * 1.7 + position[2]
+    // el grupo entero se mece (un solo dibujo gracias a StaticBatch)
     useFrame((state) => {
         if (!group.current) return
         const t = state.clock.elapsedTime
-        group.current.children.forEach((c, i) => {
-            c.rotation.z = Math.sin(t * 0.8 + stalks[i].phase) * 0.03
-            c.rotation.x = Math.cos(t * 0.6 + stalks[i].phase) * 0.02
-        })
+        group.current.rotation.z = Math.sin(t * 0.8 + seed) * 0.025
+        group.current.rotation.x = Math.cos(t * 0.6 + seed) * 0.018
     })
     return (
         <group ref={group} position={position}>
+          <StaticBatch>
             {stalks.map((s, i) => (
                 <group key={i} position={[s.x, 0, s.z]}>
                     <mesh position={[0, s.h / 2, 0]} castShadow>
@@ -297,6 +347,7 @@ function BambooGrove({ position }: { position: [number, number, number] }) {
                     ))}
                 </group>
             ))}
+          </StaticBatch>
         </group>
     )
 }
@@ -326,33 +377,30 @@ function DeadTree({ position, scale = 1 }: { position: [number, number, number];
 }
 
 function Flora({ theme }: { theme: SceneTheme }) {
+    const at = (i: number): [number, number, number] => [TREE_SPOTS[i].x, 0, TREE_SPOTS[i].z]
     switch (theme.flora) {
         case 'cherry':
             return (
                 <>
-                    <CherryTree position={[-2.95, 0, -1.35]} scale={1.05} />
-                    <CherryTree position={[3.05, 0, -1.75]} scale={0.8} pink="#ffb3d1" />
+                    <CherryTree position={at(0)} scale={1.2} />
+                    <CherryTree position={at(1)} scale={1.0} pink="#ffb3d1" />
+                    <PineTree position={at(2)} scale={1.0} />
+                    <CherryTree position={at(3)} scale={0.9} pink="#ffc4dc" />
+                    <CherryTree position={at(4)} scale={1.05} />
                 </>
             )
         case 'bamboo':
-            return (
-                <>
-                    <BambooGrove position={[-3.0, 0, -1.4]} />
-                    <BambooGrove position={[3.1, 0, -1.2]} />
-                </>
-            )
+            return <>{TREE_SPOTS.map((_, i) => <BambooGrove key={i} position={at(i)} />)}</>
         case 'dead':
             return (
                 <>
-                    <DeadTree position={[-3.0, 0, -1.3]} scale={1.1} />
-                    <DeadTree position={[3.1, 0, -1.6]} scale={0.9} />
+                    {TREE_SPOTS.map((_, i) => <DeadTree key={i} position={at(i)} scale={0.9 + (i % 3) * 0.15} />)}
                 </>
             )
         default:
             return (
                 <>
-                    <PineTree position={[-3.0, 0, -1.3]} scale={1.1} />
-                    <PineTree position={[3.1, 0, -1.6]} scale={0.85} />
+                    {TREE_SPOTS.map((_, i) => <PineTree key={i} position={at(i)} scale={0.85 + (i % 3) * 0.15} />)}
                 </>
             )
     }
@@ -361,10 +409,21 @@ function Flora({ theme }: { theme: SceneTheme }) {
 // ---------- DETALLES ----------
 
 function Stones() {
-    const stones = useMemo(() => [
-        [-3.6, 0.06, 0.6, 0.22], [-3.3, 0.05, 1.3, 0.14], [3.5, 0.06, 0.9, 0.2],
-        [2.4, 0.05, 2.6, 0.16], [-2.2, 0.05, 2.9, 0.18], [3.7, 0.05, -0.3, 0.13],
-    ].map(([x, y, z, r], i) => ({ pos: [x, y, z] as [number, number, number], r, rot: hash3(i, 5, 5) * 3 })), [])
+    const stones = useMemo(() => {
+        const rand = makeRandom(2024)
+        const out: { pos: [number, number, number]; r: number; rot: number }[] = []
+        let guard = 0
+        while (out.length < 16 && guard++ < 400) {
+            const a = rand() * Math.PI * 2
+            const d = 2.5 + rand() * (ISLAND_RADIUS - 2.9)
+            const x = Math.sin(a) * d
+            const z = Math.cos(a) * d
+            if (isOccupied(x, z, 0.25)) continue
+            const r = 0.1 + rand() * 0.16
+            out.push({ pos: [x, r * 0.3, z], r, rot: rand() * 3 })
+        }
+        return out
+    }, [])
     return (
         <>
             {stones.map((s, i) => (
@@ -477,14 +536,70 @@ function KatanaStand() {
     )
 }
 
+// Detalles sobre la tarima: bonsái en maceta y juego de té
+function DeckDecor() {
+    const ceramic = <meshStandardMaterial color="#e9e2d4" roughness={0.35} />
+    const pot = <meshStandardMaterial color="#3b4a6b" roughness={0.4} />
+    return (
+        <group position={[0, DECK_TOP, 0]}>
+            {/* bonsái (esquina trasera izquierda) */}
+            <group position={[-1.45, 0, -1.0]}>
+                <mesh position={[0, 0.07, 0]} castShadow>
+                    <cylinderGeometry args={[0.2, 0.15, 0.14, 8]} />
+                    {pot}
+                </mesh>
+                <mesh position={[0.02, 0.24, 0]} rotation={[0, 0, -0.35]} castShadow>
+                    <cylinderGeometry args={[0.025, 0.045, 0.3, 6]} />
+                    <meshStandardMaterial color="#4a3326" flatShading />
+                </mesh>
+                {([[0.1, 0.42, 0, 0.16], [-0.08, 0.36, 0.05, 0.12], [0.02, 0.5, -0.05, 0.1]] as const).map(([x, y, z, r], i) => (
+                    <mesh key={i} position={[x, y, z]} scale={[1, 0.55, 1]} castShadow>
+                        <icosahedronGeometry args={[r, 0]} />
+                        <meshStandardMaterial color={i ? '#3f7a45' : '#356b3c'} flatShading />
+                    </mesh>
+                ))}
+            </group>
+            {/* juego de té (esquina delantera izquierda) */}
+            <group position={[-1.3, 0, 1.25]} rotation={[0, 0.4, 0]}>
+                <mesh position={[0, 0.1, 0]} castShadow>
+                    <boxGeometry args={[0.55, 0.04, 0.38]} />
+                    <meshStandardMaterial color="#2a1410" roughness={0.35} />
+                </mesh>
+                {[[-0.22, -0.14], [0.22, -0.14], [-0.22, 0.14], [0.22, 0.14]].map(([x, z], i) => (
+                    <mesh key={i} position={[x, 0.04, z]}>
+                        <boxGeometry args={[0.04, 0.08, 0.04]} />
+                        <meshStandardMaterial color="#2a1410" />
+                    </mesh>
+                ))}
+                <mesh position={[-0.08, 0.19, 0]} castShadow>
+                    <sphereGeometry args={[0.08, 10, 8]} />
+                    {ceramic}
+                </mesh>
+                <mesh position={[0.02, 0.2, 0]} rotation={[0, 0, -1.1]}>
+                    <cylinderGeometry args={[0.01, 0.018, 0.1, 6]} />
+                    {ceramic}
+                </mesh>
+                {[[0.14, -0.06], [0.16, 0.09]].map(([x, z], i) => (
+                    <mesh key={i} position={[x, 0.15, z]}>
+                        <cylinderGeometry args={[0.035, 0.028, 0.05, 8]} />
+                        {ceramic}
+                    </mesh>
+                ))}
+            </group>
+        </group>
+    )
+}
+
 // Rocas chicas flotando alrededor de la isla
 function FloatingRocks({ theme }: { theme: SceneTheme }) {
     const group = useRef<THREE.Group>(null)
     const rocks = useMemo(() => [
-        { pos: [-5.6, -0.8, -1.5], s: 0.45, phase: 0 },
-        { pos: [5.4, -1.6, 0.6], s: 0.35, phase: 2 },
-        { pos: [4.6, 0.6, -3.6], s: 0.28, phase: 4 },
-        { pos: [-4.8, -2.4, 2.2], s: 0.3, phase: 1 },
+        { pos: [-8.6, -0.6, -2.2], s: 0.6, phase: 0 },
+        { pos: [8.4, -1.8, 0.8], s: 0.45, phase: 2 },
+        { pos: [6.6, 1.2, -6.0], s: 0.38, phase: 4 },
+        { pos: [-7.2, -3.0, 3.8], s: 0.4, phase: 1 },
+        { pos: [-3.5, 1.8, -8.6], s: 0.3, phase: 3 },
+        { pos: [3.8, -3.6, 7.0], s: 0.32, phase: 5 },
     ], [])
     useFrame((state) => {
         if (!group.current) return
@@ -498,6 +613,7 @@ function FloatingRocks({ theme }: { theme: SceneTheme }) {
         <group ref={group}>
             {rocks.map((r, i) => (
                 <group key={i} position={r.pos as [number, number, number]} scale={r.s}>
+                  <StaticBatch>
                     <mesh position={[0, -0.6, 0]} rotation={[Math.PI, 0, 0]}>
                         <coneGeometry args={[1, 1.6, 6]} />
                         <meshStandardMaterial color={theme.rock} flatShading roughness={0.95} />
@@ -506,6 +622,7 @@ function FloatingRocks({ theme }: { theme: SceneTheme }) {
                         <cylinderGeometry args={[1.02, 1, 0.12, 6]} />
                         <meshStandardMaterial color={theme.grass} flatShading />
                     </mesh>
+                  </StaticBatch>
                 </group>
             ))}
         </group>
@@ -516,14 +633,18 @@ export default function Island({ theme }: { theme: SceneTheme }) {
     return (
         <group>
             <Rock theme={theme} />
-            <Deck theme={theme} />
-            <Torii theme={theme} />
-            <StoneLantern position={[-2.45, 0, 1.35]} />
-            <StoneLantern position={[2.45, 0, 1.55]} />
-            <Flora theme={theme} />
-            <Stones />
-            <Nobori theme={theme} />
-            <KatanaStand />
+            {/* todo lo fijo se une en pocas mallas (rendimiento en celular) */}
+            <StaticBatch>
+                <Deck theme={theme} />
+                <Torii theme={theme} />
+                <StoneLantern position={[-2.45, 0, 1.35]} />
+                <StoneLantern position={[2.45, 0, 1.55]} />
+                <Flora theme={theme} />
+                <Stones />
+                <Nobori theme={theme} />
+                <KatanaStand />
+                <DeckDecor />
+            </StaticBatch>
             <FloatingRocks theme={theme} />
         </group>
     )

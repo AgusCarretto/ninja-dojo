@@ -7,9 +7,19 @@ import * as THREE from 'three'
 import type { SceneTheme } from './theme'
 import { getSoftTexture, makeRandom } from './textures'
 
+// Dónde está el resplandor del cielo según el tema (sol, luna o volcán)
+export function getGlow(theme: SceneTheme): { dir: THREE.Vector3; color: string; strength: number } {
+    if (theme.celestial === 'sun') return { dir: new THREE.Vector3(-5, 6, -55).normalize(), color: theme.celestialColor, strength: 0.9 }
+    if (theme.celestial === 'moon') return { dir: new THREE.Vector3(5.5, 9, -50).normalize(), color: theme.celestialColor, strength: 0.25 }
+    return { dir: new THREE.Vector3(0, 0.02, -1).normalize(), color: '#ff5a1a', strength: 0.7 }
+}
+
 // Domo de cielo con gradiente de 3 colores (abajo → horizonte → arriba)
+// más un resplandor alrededor del sol/luna y una banda clara en el horizonte
 function SkyDome({ theme }: { theme: SceneTheme }) {
-    const material = useMemo(() => new THREE.ShaderMaterial({
+    const material = useMemo(() => {
+        const glow = getGlow(theme)
+        return new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
@@ -17,6 +27,9 @@ function SkyDome({ theme }: { theme: SceneTheme }) {
             uTop: { value: new THREE.Color(theme.skyTop) },
             uHorizon: { value: new THREE.Color(theme.skyHorizon) },
             uBottom: { value: new THREE.Color(theme.skyBottom) },
+            uGlowDir: { value: glow.dir },
+            uGlowColor: { value: new THREE.Color(glow.color) },
+            uGlowStrength: { value: glow.strength },
         },
         vertexShader: /* glsl */`
             varying vec3 vDir;
@@ -29,17 +42,27 @@ function SkyDome({ theme }: { theme: SceneTheme }) {
             uniform vec3 uTop;
             uniform vec3 uHorizon;
             uniform vec3 uBottom;
+            uniform vec3 uGlowDir;
+            uniform vec3 uGlowColor;
+            uniform float uGlowStrength;
             varying vec3 vDir;
             void main() {
-                float h = vDir.y;
+                vec3 d = normalize(vDir);
+                float h = d.y;
                 vec3 col = h > 0.0
                     ? mix(uHorizon, uTop, pow(smoothstep(0.0, 0.75, h), 0.7))
                     : mix(uHorizon, uBottom, smoothstep(0.0, 0.35, -h));
+                // resplandor: nucleo cercano + halo ancho
+                float g = max(dot(d, uGlowDir), 0.0);
+                col += uGlowColor * (pow(g, 24.0) * 0.6 + pow(g, 4.0) * 0.28) * uGlowStrength;
+                // banda luminosa fina sobre el horizonte
+                col += uHorizon * exp(-abs(h - 0.02) * 30.0) * 0.18;
                 gl_FragColor = vec4(col, 1.0);
                 #include <colorspace_fragment>
             }
         `,
-    }), [theme])
+        })
+    }, [theme])
 
     useEffect(() => () => material.dispose(), [material])
 

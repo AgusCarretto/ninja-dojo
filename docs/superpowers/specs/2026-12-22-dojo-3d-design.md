@@ -28,3 +28,15 @@ Hacía falta una demo para mostrar en el celular, con 3D, sin perder nada de lo 
 ## Fuera de alcance
 - La tienda sigue mostrando las previews 2D de los fondos.
 - No hay modelos glTF externos ni postprocesado (bloom), para cuidar el rendimiento en gama media.
+
+## Segunda vuelta (2026-12-23): escenarios más ricos e isla más grande
+- **Isla de radio 6** (antes 4.3). `layout.ts` es el mapa de zonas que comparten `Island.tsx` e `IslandProps.tsx`.
+- **`IslandProps`**: pagoda de 3 pisos enmarcada por el torii, colina con cascada que cae a un estanque con kois y nenúfares, arroyo con puente y cascada que cae por el borde de la isla, camino de piedras, guirnalda de farolitos, pasto y flores instanciados, fuente de piedra (tsukubai) y un santuario chico (hokora), y raíces y cristales bajo la isla.
+- **`Landscape`** (paisaje lejano por escenario), con mar de nubes, nubes low-poly y cordilleras en capas en todos:
+  - Amanecer: monte tipo Fuji y bandada de pájaros.
+  - Bambú: colinas con bambú y una aldea con luces.
+  - Templo: volcán con lava y columna de humo.
+  - Noche estrellada: vía láctea y estrellas fugaces.
+  - Niebla: pilares kársticos y grullas.
+- **Cielo**: resplandor alrededor del sol, de la luna o del volcán. La cámara se inclinó para que el paisaje entre en pantalla en el celular.
+- **Rendimiento**: `StaticBatch` junta las piezas fijas en pocas mallas con colores por vértice. Medido en el navegador, bajó de 250–495 dibujos por cuadro a 81–108, con sombras incluidas.
