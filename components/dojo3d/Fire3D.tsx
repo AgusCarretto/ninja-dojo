@@ -8,6 +8,7 @@ import type { JSX } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
+import { isTap } from './camera-math'
 import type { FlamePalette } from './theme'
 
 export interface Fire3DProps {
@@ -701,8 +702,10 @@ export default function Fire3D({ intensity, palette, onTap }: Fire3DProps): JSX.
         hit.scale.set(1, Math.max(0.85, FLAME_BASE + flameH + 0.1), 1)
     })
 
-    const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    // al soltar y solo si fue un toque: arrastrar sobre el fuego mueve la cámara
+    const handleClick = (e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation()
+        if (!isTap(e.delta)) return
         if (sim.current) sim.current.tapAge = 0
         onTap?.()
     }
@@ -752,7 +755,7 @@ export default function Fire3D({ intensity, palette, onTap }: Fire3DProps): JSX.
                 ref={hitRef}
                 geometry={res.hitGeo}
                 material={res.hitMat}
-                onPointerDown={handlePointerDown}
+                onClick={handleClick}
                 onPointerOver={handlePointerOver}
                 onPointerOut={handlePointerOut}
             />

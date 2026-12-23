@@ -7,7 +7,9 @@ import { useSoundContext } from '@/components/ui/SoundContext'
 import DojoBackground from '@/components/dojo/DojoBackground'
 import StreakFlame from '@/components/dojo/StreakFlame'
 import { getFlamePalette, getTheme } from './theme'
-import { Hammer } from 'lucide-react'
+import { Flame, Hammer } from 'lucide-react'
+import { sfx } from '@/lib/sfx'
+import { cameraStore } from './camera-store'
 import type { IslandItem } from '@/lib/constants/decor'
 import { ISLAND_LADDER, lockLabel, type IslandProgress, type SlotId } from '@/lib/island/progress'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
@@ -250,6 +252,19 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
+            {support === 'webgl' && !editing && ready && (
+                <button
+                    onClick={() => { cameraStore.focusHome(); sfx.tick() }}
+                    className="absolute left-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
+                    aria-label="Volver al fogón"
+                >
+                    <span className="h-12 w-12 rounded-full bg-black/45 backdrop-blur-md border border-amber-300/40 shadow-[0_0_18px_rgba(245,158,11,0.35)] flex items-center justify-center text-amber-300">
+                        <Flame size={22} strokeWidth={2.4} />
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Fogón</span>
+                </button>
+            )}
+
             {support === 'webgl' && editor && !editing && ready && (
                 <button
                     onClick={() => { setEditing(true); setHintVisible(false) }}
@@ -271,7 +286,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
 
             {support === 'webgl' && showHint && hintVisible && !editing && (
                 <div className="pointer-events-none absolute top-12 left-4 text-[10px] font-bold uppercase tracking-widest text-white/50 bg-black/30 px-3 py-1 rounded-full backdrop-blur-md animate-pulse">
-                    Tocá el fuego · Deslizá para girar
+                    Deslizá para recorrer · Pellizcá para acercar
                 </div>
             )}
         </div>

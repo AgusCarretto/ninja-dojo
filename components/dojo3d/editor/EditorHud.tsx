@@ -5,10 +5,11 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, Check, RotateCcw, RotateCw, RefreshCw, Store, Move } from 'lucide-react'
+import { Archive, Check, Flame, RotateCcw, RotateCw, RefreshCw, Store, Move } from 'lucide-react'
 import { DECOR_BY_ID, RARITY_STYLE, type IslandItem } from '@/lib/constants/decor'
 import { sfx } from '@/lib/sfx'
 import { editorStore } from './store'
+import { cameraStore } from '../camera-store'
 import { radiusOf } from './placement-lite'
 import DecorIcon from './DecorIcon'
 
@@ -107,6 +108,13 @@ export default function EditorHud({ items, editor, onExit }: Props) {
                         <h2 className="text-lg font-black text-white leading-tight flex items-center gap-2">Tu isla <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-2 py-0.5">{placedCount}</span></h2>
                     </div>
                     <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => { cameraStore.focusHome(); sfx.tick() }}
+                            aria-label="Volver al fogón"
+                            className="h-10 w-10 rounded-full bg-white/10 border border-amber-300/40 backdrop-blur-md flex items-center justify-center text-amber-300 active:scale-90 transition-transform"
+                        >
+                            <Flame size={18} />
+                        </button>
                         <button
                             onClick={() => { editorStore.nudgeCamera(-0.6); sfx.tick() }}
                             aria-label="Girar cámara a la izquierda"

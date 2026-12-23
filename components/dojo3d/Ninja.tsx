@@ -33,6 +33,7 @@ import {
     type Sprite,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { isTap } from './camera-math'
 
 export interface NinjaProps {
     position?: [number, number, number]
@@ -691,8 +692,9 @@ export default function Ninja({
         }
     })
 
-    const handleDown = (e: ThreeEvent<PointerEvent>) => {
+    const handleDown = (e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation()
+        if (!isTap(e.delta)) return
         anim.current.hopT = 0
         onTap?.()
     }
@@ -794,7 +796,7 @@ export default function Ninja({
             <mesh
                 geometry={geos.hit}
                 position={[0, 0.56, 0]}
-                onPointerDown={handleDown}
+                onClick={handleDown}
                 onPointerOver={(e) => {
                     e.stopPropagation()
                     setHovered(true)

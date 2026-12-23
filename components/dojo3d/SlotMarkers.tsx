@@ -6,6 +6,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
+import { isTap } from './camera-math'
 import { ISLAND_LADDER, type SlotId, type SlotState } from '@/lib/island/progress'
 import { getSoftTexture } from './textures'
 import { DECK_TOP } from './Island'
@@ -64,9 +65,10 @@ export default function SlotMarkers({ states, onTap }: Props) {
 
     if (!spots.length) return null
 
-    const tap = (e: ThreeEvent<PointerEvent>) => {
+    const tap = (e: ThreeEvent<MouseEvent>) => {
         if (e.instanceId == null) return
         e.stopPropagation()
+        if (!isTap(e.delta)) return
         onTap(spots[e.instanceId].id)
     }
 
@@ -77,7 +79,7 @@ export default function SlotMarkers({ states, onTap }: Props) {
                 <meshStandardMaterial color="#9a94a3" flatShading roughness={0.9} emissive="#ffb35c" emissiveIntensity={0.12} />
             </instancedMesh>
             {/* zona de toque más grande que la piedrita (dedo en el celu) */}
-            <instancedMesh key={'h' + spots.length} ref={hits} args={[undefined, undefined, spots.length]} onPointerDown={tap}>
+            <instancedMesh key={'h' + spots.length} ref={hits} args={[undefined, undefined, spots.length]} onClick={tap}>
                 <sphereGeometry args={[0.42, 8, 6]} />
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
             </instancedMesh>

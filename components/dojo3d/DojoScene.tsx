@@ -17,6 +17,9 @@ import SlotMarkers from './SlotMarkers'
 import { SlotDropDirector } from './SlotDrop'
 import { useNewSlots } from './useNewSlots'
 import { editorStore } from './editor/store'
+import { cameraStore } from './camera-store'
+import { applyPinch, applyWheel, clampTarget, ZOOM_MAX, ZOOM_MIN } from './camera-math'
+import { ARCHIPELAGO_RADIUS } from '@/lib/island/zones'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
@@ -41,37 +44,91 @@ export interface DojoSceneProps {
 const TARGET = new THREE.Vector3(0, 1.45, 0)
 const FOV = 50
 
-// Cámara: se aleja o acerca según el aspecto (vertical en celu, horizontal en desktop),
-// gira con arrastre horizontal, vuelve sola al encuadre y entra con un barrido inicial.
+// Cámara libre: un dedo "agarra el piso" y recorre el archipiélago, dos dedos (o la rueda)
+// acercan y alejan, y se adapta al aspecto (vertical en celu, horizontal en desktop).
+// Entra con un barrido inicial. El botón 🔥 y la escena de desbloqueo la mueven vía cameraStore.
+const PAN_RADIUS = ARCHIPELAGO_RADIUS - 2
+
 function CameraRig({ editing }: { editing: boolean }) {
     const { camera, gl, size } = useThree()
-    const state = useRef({ az: 0.9, targetAz: 0, dragging: false, lastX: 0, idle: 0, intro: 0, edit: 0, fx: 0, fz: 0, zoom: 1 })
+    const state = useRef({ az: 0.9, intro: 0, edit: 0, fx: 0, fz: 0, held: 1, tx: 0, tz: 0, zoom: 1 })
     const editingRef = useRef(editing)
     useEffect(() => { editingRef.current = editing }, [editing])
 
     useEffect(() => {
+        cameraStore.reset()
         const el = gl.domElement
-        const s = state.current
-        const down = (e: PointerEvent) => { if (editingRef.current) return; s.dragging = true; s.lastX = e.clientX; s.idle = 0 }
-        const move = (e: PointerEvent) => {
-            if (!s.dragging) return
-            const dx = e.clientX - s.lastX
-            s.lastX = e.clientX
-            s.targetAz = THREE.MathUtils.clamp(s.targetAz - dx * 0.006, -1.15, 1.15)
-            s.idle = 0
+        const pointers = new Map<number, { x: number; y: number }>()
+        const ray = new THREE.Raycaster()
+        const ndc = new THREE.Vector2()
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+        const hit = new THREE.Vector3()
+        let span = 0
+
+        const ground = (cx: number, cy: number): [number, number] | null => {
+            const r = el.getBoundingClientRect()
+            ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1)
+            ray.setFromCamera(ndc, camera)
+            return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null
         }
-        const up = () => { s.dragging = false }
+        const spanOf = () => {
+            const [a, b] = [...pointers.values()]
+            return Math.hypot(a.x - b.x, a.y - b.y)
+        }
+        // decorando con un objeto en la mano, el dedo mueve el objeto y no la cámara
+        const busy = () => editingRef.current && (editorStore.held !== null || editorStore.dragging)
+
+        const down = (e: PointerEvent) => {
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+            cameraStore.touching = true
+            if (pointers.size === 2) span = spanOf()
+        }
+        const move = (e: PointerEvent) => {
+            const p = pointers.get(e.pointerId)
+            if (!p) return
+            if (pointers.size >= 2) {
+                p.x = e.clientX
+                p.y = e.clientY
+                if (cameraStore.locked) return
+                const next = spanOf()
+                cameraStore.zoom = applyPinch(cameraStore.zoom, span, next, ZOOM_MIN, ZOOM_MAX)
+                cameraStore.userMoved()
+                span = next
+                return
+            }
+            const a = cameraStore.locked || busy() ? null : ground(p.x, p.y)
+            const b = a ? ground(e.clientX, e.clientY) : null
+            p.x = e.clientX
+            p.y = e.clientY
+            if (!a || !b) return
+            const [x, z] = clampTarget(cameraStore.target.x + (a[0] - b[0]), cameraStore.target.z + (a[1] - b[1]), PAN_RADIUS)
+            cameraStore.target = { x, z }
+            cameraStore.userMoved()
+        }
+        const up = (e: PointerEvent) => {
+            pointers.delete(e.pointerId)
+            cameraStore.touching = pointers.size > 0
+            span = pointers.size === 2 ? spanOf() : 0
+        }
+        const wheel = (e: WheelEvent) => {
+            e.preventDefault()
+            if (cameraStore.locked) return
+            cameraStore.zoom = applyWheel(cameraStore.zoom, e.deltaY, ZOOM_MIN, ZOOM_MAX)
+            cameraStore.userMoved()
+        }
         el.addEventListener('pointerdown', down)
         window.addEventListener('pointermove', move)
         window.addEventListener('pointerup', up)
         window.addEventListener('pointercancel', up)
+        el.addEventListener('wheel', wheel, { passive: false })
         return () => {
             el.removeEventListener('pointerdown', down)
             window.removeEventListener('pointermove', move)
             window.removeEventListener('pointerup', up)
             window.removeEventListener('pointercancel', up)
+            el.removeEventListener('wheel', wheel)
         }
-    }, [gl])
+    }, [gl, camera])
 
     useFrame((_, rawDelta) => {
         const delta = Math.min(rawDelta, 0.1)
@@ -79,9 +136,15 @@ function CameraRig({ editing }: { editing: boolean }) {
         const cam = camera as THREE.PerspectiveCamera
         const aspect = size.width / Math.max(size.height, 1)
 
-        // Modo decorar: transición suave a una vista alta de toda la isla
+        // Modo decorar: transición suave a una vista alta
         s.edit = THREE.MathUtils.damp(s.edit, editingRef.current ? 1 : 0, 4, delta)
         const e = s.edit * s.edit * (3 - 2 * s.edit)
+
+        // Objetivo y zoom: con el dedo apoyado sigue sin retraso; si no, a la velocidad pedida
+        const lambda = cameraStore.touching && !cameraStore.locked ? 28 : cameraStore.lambda
+        s.tx = THREE.MathUtils.damp(s.tx, cameraStore.target.x, lambda, delta)
+        s.tz = THREE.MathUtils.damp(s.tz, cameraStore.target.z, lambda, delta)
+        s.zoom = THREE.MathUtils.damp(s.zoom, cameraStore.zoom, cameraStore.locked ? cameraStore.lambda : 10, delta)
 
         // Distancia para que entre el ancho de la tarima + torii (o la isla entera al decorar)
         const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect
@@ -90,32 +153,32 @@ function CameraRig({ editing }: { editing: boolean }) {
         // con un objeto en la mano la cámara se acerca y lo sigue
         const held = editingRef.current ? editorStore.held : null
         if (!editorStore.dragging) {
-            s.fx = THREE.MathUtils.damp(s.fx, held ? held.x * 0.75 : 0, 3, delta)
-            s.fz = THREE.MathUtils.damp(s.fz, held ? held.z * 0.75 : 0, 3, delta)
+            s.fx = THREE.MathUtils.damp(s.fx, held ? (held.x - s.tx) * 0.75 : 0, 3, delta)
+            s.fz = THREE.MathUtils.damp(s.fz, held ? (held.z - s.tz) * 0.75 : 0, 3, delta)
         }
-        s.zoom = THREE.MathUtils.damp(s.zoom, held ? 0.62 : 1, 3, delta)
-        const dist = THREE.MathUtils.lerp(playDist, editDist * s.zoom, e)
+        s.held = THREE.MathUtils.damp(s.held, held ? 0.62 : 1, 3, delta)
+        const dist = THREE.MathUtils.lerp(playDist, editDist * s.held, e) * s.zoom
 
         // Intro (0 → 1 en ~2.4s, ease out)
         s.intro = Math.min(s.intro + delta / 2.4, 1)
         const k = 1 - Math.pow(1 - s.intro, 3)
 
-        // Vuelve al centro después de 3s sin tocar
-        s.idle += delta
-        if (editingRef.current) s.targetAz = editorStore.camAz
-        else if (!s.dragging && s.idle > 3) s.targetAz *= Math.pow(0.35, delta)
-
-        s.az = THREE.MathUtils.damp(s.az, s.targetAz, s.dragging ? 12 : 3, delta)
+        // Giro: fijo al jugar; en decorar, el que eligen los botones
+        s.az = THREE.MathUtils.damp(s.az, editingRef.current ? editorStore.camAz : 0, 3, delta)
         const t = performance.now() / 1000
         const sway = Math.sin(t * 0.18) * 0.06 * (1 - e)
-
         const az = s.az + sway + (1 - k) * 0.9
-        const el = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.8, 0.29, k), 0.74, e)
+
+        // Al alejarse la cámara sube para mostrar el archipiélago; al acercarse baja un poco
+        const out = THREE.MathUtils.smoothstep(s.zoom, 1, ZOOM_MAX)
+        const inn = 1 - THREE.MathUtils.smoothstep(s.zoom, ZOOM_MIN, 1)
+        const playEl = 0.29 + out * 0.45 - inn * 0.08
+        const el = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.8, playEl, k), 0.74, e)
         const d = dist * THREE.MathUtils.lerp(1.7, 1, k)
 
-        const ty = THREE.MathUtils.lerp(TARGET.y, -0.9, e)
-        const tx = TARGET.x + s.fx * e
-        const tz = TARGET.z + s.fz * e
+        const ty = THREE.MathUtils.lerp(THREE.MathUtils.lerp(TARGET.y, 0.3, out), -0.9, e)
+        const tx = TARGET.x + s.tx + s.fx * e
+        const tz = TARGET.z + s.tz + s.fz * e
         cam.position.set(
             tx + Math.sin(az) * d * Math.cos(el),
             ty + d * Math.sin(el),
@@ -203,7 +266,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             frameloop={active ? 'always' : 'never'}
             camera={{ fov: FOV, near: 0.1, far: 220, position: [0, 8, 20] }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
-            style={{ touchAction: editing ? 'none' : 'pan-y' }}
+            style={{ touchAction: 'none' }}
             onCreated={({ gl }) => { gl.toneMappingExposure = 1.05 }}
         >
             <ReadySignal onReady={onReady} />
