@@ -9,7 +9,7 @@ import Dojo3D from '@/components/dojo3d/Dojo3D'
 import { toast } from 'sonner'
 import ScrollWall from '@/components/dojo/ScrollWall'
 import AchievementBadges from '@/components/dojo/AchievementBadges'
-import type { User } from '@supabase/supabase-js'
+import { getSessionUser, type SessionUser } from '@/lib/session-user'
 import type { Profile } from '@/lib/types'
 import type { IslandItem } from '@/lib/constants/decor'
 import { tutorial } from '@/lib/tutorial'
@@ -21,7 +21,7 @@ export default function PublicDojoPage() {
     const { username } = useParams()
     const router = useRouter()
     const [profile, setProfile] = useState<PublicDojoProfile | null>(null)
-    const [currentUser, setCurrentUser] = useState<User | null>(null)
+    const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
 
     const [loading, setLoading] = useState(true)
     const [actionLoading, setActionLoading] = useState(false)
@@ -37,7 +37,7 @@ export default function PublicDojoPage() {
     useEffect(() => {
         const fetchProfileAndStatus = async () => {
             const decodedUsername = decodeURIComponent(username as string)
-            const { data: { user } } = await supabase.auth.getUser()
+            const user = await getSessionUser(supabase)
             setCurrentUser(user)
 
             const { data: profileData, error } = await supabase
@@ -54,9 +54,14 @@ export default function PublicDojoPage() {
             setProfile(profileData)
 
             // Objetos colocados en su isla (los guardados no se ven) y cuánto creció la isla
-            const [{ data: decorData }, island] = await Promise.all([
+            // (y, si es el dojo de otro, cuántos honores me quedan: todo en el mismo viaje)
+            const visitingOther = !!user && user.id !== profileData.id
+            const [{ data: decorData }, island, honor] = await Promise.all([
                 supabase.from('island_items').select('id, item_id, x, z, rot, placed').eq('user_id', profileData.id).eq('placed', true),
                 supabase.rpc('get_island_state', { p_user: profileData.id }),
+                visitingOther
+                    ? supabase.rpc('get_honor_status', { target_user_id: profileData.id })
+                    : Promise.resolve({ data: null }),
             ])
             setDecor((decorData as IslandItem[] | null) ?? [])
             if (island.error) console.error('get_island_state', island.error.message)
@@ -68,7 +73,7 @@ export default function PublicDojoPage() {
                     setIsSelf(true)
                 } else {
                     tutorial.complete(7)
-                    const { data: status } = await supabase.rpc('get_honor_status', { target_user_id: profileData.id })
+                    const status = honor.data
                     if (status) {
                         setHonorsLeft(status.honors_left)
                         setAlreadyGiven(status.already_given)

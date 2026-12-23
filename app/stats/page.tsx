@@ -2,12 +2,13 @@ import { createClient } from '@/lib/server-client'
 import { redirect } from 'next/navigation'
 import AttributeRadar from '@/components/dojo/AttributeRadar'
 import TopUserBar from '@/components/ui/TopUserBar'
+import { getSessionUser } from '@/lib/session-user'
 
 export default async function StatsPage() {
     const supabase = await createClient()
 
     // 1. Verificamos si hay usuario
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getSessionUser(supabase)
 
     if (!user) {
         redirect('/login')

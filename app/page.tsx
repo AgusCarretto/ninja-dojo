@@ -10,6 +10,7 @@ import DojoRoom from '@/components/dojo/DojoRoom'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { Neighbor } from '@/components/dojo/NeighborsStrip'
 import { progressFromRow } from '@/lib/island/progress'
+import { getSessionUser } from '@/lib/session-user'
 
 // Esta página es asíncrona porque busca datos en el servidor
 type ServerClient = Awaited<ReturnType<typeof createClient>>
@@ -65,7 +66,7 @@ export default async function Home({
   const supabase = await createClient()
 
   // 1. Verificamos si hay usuario
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   if (!user) {
     redirect('/login')

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
 import { tutorial } from '@/lib/tutorial'
+import { getSessionUser } from '@/lib/session-user'
 import { SHOP_ITEMS, ShopItem } from '@/lib/constants/items'
 import type { DecorItem } from '@/lib/constants/decor'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
@@ -54,7 +55,7 @@ export default function ShopPage() {
 
     // Perfil + objetos de la isla (para "Tenés ×2" y los guardados)
     const fetchProfile = useCallback(async () => {
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await getSessionUser(supabase)
         if (!user) { setLoading(false); return }
 
         const [{ data }, { data: islandRows }] = await Promise.all([

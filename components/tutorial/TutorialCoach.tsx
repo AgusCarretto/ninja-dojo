@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { createClient } from '@/lib/supabase'
 import { tutorial, TUTORIAL_DONE } from '@/lib/tutorial'
+import { getSessionUser } from '@/lib/session-user'
 import { celebrate } from '@/lib/celebrate'
 import { toast } from 'sonner'
 
@@ -56,7 +57,7 @@ export default function TutorialCoach() {
         let cancelled = false
         const supabase = createClient()
         void (async () => {
-            const { data: { user } } = await supabase.auth.getUser()
+            const user = await getSessionUser(supabase)
             if (!user || cancelled) return
             const { data } = await supabase.from('profiles').select('tutorial_step').eq('id', user.id).single()
             if (!cancelled && data) tutorial.load(user.id, data.tutorial_step ?? 0)

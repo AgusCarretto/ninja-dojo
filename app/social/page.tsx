@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
+import { getSessionUser } from '@/lib/session-user'
 import { Search, UserPlus, Users, Mail, Check, X, Shield } from 'lucide-react'
 import TopUserBar from '@/components/ui/TopUserBar'
 import DojoLoader from '@/components/ui/DojoLoader'
@@ -28,44 +29,41 @@ export default function SocialPage() {
     // Cargar datos iniciales
     const fetchData = async () => {
         try {
-            const { data: { user } } = await supabase.auth.getUser()
+            const user = await getSessionUser(supabase)
             if (!user) return
 
-            // 1. Perfil propio
-            const { data: prof } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-            setProfile(prof)
-
-            const { data: topUsers } = await supabase.rpc('get_leaderboard', { limit_count: 10 })
-            setLeaderboard(topUsers || [])
-
-            // 2. Obtener Solicitudes Pendientes (Donde yo soy el receiver)
-            const { data: pending } = await supabase
-                .from('friendships')
-                .select(`
+            // Las 5 consultas salen juntas (antes iban de a una: ~5 viajes seguidos a la base)
+            const [{ data: prof }, { data: topUsers }, { data: pending }, { data: sent }, { data: received }] = await Promise.all([
+                // 1. Perfil propio
+                supabase.from('profiles').select('*').eq('id', user.id).single(),
+                supabase.rpc('get_leaderboard', { limit_count: 10 }),
+                // 2. Solicitudes pendientes (donde yo soy el receiver)
+                supabase
+                    .from('friendships')
+                    .select(`
           id,
           sender:profiles!sender_id (id, username, level, avatar_url)
         `)
-                .eq('receiver_id', user.id)
-                .eq('status', 'pending')
+                    .eq('receiver_id', user.id)
+                    .eq('status', 'pending'),
+                // 3. Amigos aceptados: puedo ser sender O receiver, así que son dos consultas
+                supabase
+                    .from('friendships')
+                    .select('receiver:profiles!receiver_id (id, username, level, avatar_url)')
+                    .eq('sender_id', user.id)
+                    .eq('status', 'accepted'),
+                supabase
+                    .from('friendships')
+                    .select('sender:profiles!sender_id (id, username, level, avatar_url)')
+                    .eq('receiver_id', user.id)
+                    .eq('status', 'accepted'),
+            ])
+            setProfile(prof)
+            setLeaderboard(topUsers || [])
 
             // Sin tipos generados de Supabase, el join `sender:profiles!sender_id(...)`
             // se infiere como array aunque en runtime siempre es un solo objeto (FK 1:1).
             setRequests((pending as unknown as FriendRequest[]) || [])
-
-            // 3. Obtener Amigos (Accepted) - Es complejo porque puedo ser sender O receiver
-            // Por simplicidad en este MVP, hacemos dos queries y unimos, o usamos una View luego.
-            // Hacemos query manual rápida:
-            const { data: sent } = await supabase
-                .from('friendships')
-                .select('receiver:profiles!receiver_id (id, username, level, avatar_url)')
-                .eq('sender_id', user.id)
-                .eq('status', 'accepted')
-
-            const { data: received } = await supabase
-                .from('friendships')
-                .select('sender:profiles!sender_id (id, username, level, avatar_url)')
-                .eq('receiver_id', user.id)
-                .eq('status', 'accepted')
 
             // Unificamos la lista de amigos
             // (mismo caveat de tipos que arriba: el join se infiere como array)

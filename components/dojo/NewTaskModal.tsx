@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Sword, Book, Zap, Brain, Users, Crown, Save } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { tutorial } from '@/lib/tutorial'
+import { getSessionUser } from '@/lib/session-user'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type { Task, Attribute } from '@/lib/types'
@@ -51,7 +52,7 @@ export default function NewTaskModal({ isOpen, onClose, taskToEdit }: NewTaskMod
         if (!title) return
         setLoading(true)
 
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await getSessionUser(supabase)
 
         if (user) {
             let error

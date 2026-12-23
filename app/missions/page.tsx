@@ -4,28 +4,27 @@ import MissionBoard from '@/components/dojo/MissionBoard'
 import TaskManager from '@/components/dojo/TaskManager'
 import LevelUpModal from '@/components/dojo/LevelUpModal'
 import TopUserBar from '@/components/ui/TopUserBar' // <--- 1. Importar la Barra
+import { getSessionUser } from '@/lib/session-user'
 
 export default async function MissionsPage() {
     const supabase = await createClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getSessionUser(supabase)
     if (!user) redirect('/login')
 
     // 2. CAMBIO CLAVE: Traemos TODO el perfil ('*') 
     // La barra necesita XP, Oro y Nombre, no solo el nivel.
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single()
-
-    const { data: tasks } = await supabase
-        .from('tasks')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('is_completed', false)
-        .order('is_boss', { ascending: false })
-        .order('created_at', { ascending: false })
+    // Perfil y misiones a la vez (antes iban una detrás de la otra)
+    const [{ data: profile }, { data: tasks }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        supabase
+            .from('tasks')
+            .select('*')
+            .eq('user_id', user.id)
+            .eq('is_completed', false)
+            .order('is_boss', { ascending: false })
+            .order('created_at', { ascending: false }),
+    ])
 
     return (
         // 3. Quitamos el 'p-6' de aquí para que la barra ocupe todo el ancho
