@@ -9,6 +9,7 @@ import { useSoundContext } from './SoundContext'
 import ProfileModal from './ProfileModal'
 import { PROFILE_TITLES } from '@/lib/constants/titles'
 import type { Profile } from '@/lib/types'
+import { xpForLevel } from '@/lib/levels'
 
 function SoundToggle() {
     const { isMuted, toggleMute } = useSoundContext()
@@ -33,7 +34,7 @@ export default function TopUserBar({ profile }: TopUserBarProps) {
     // Cálculos de nivel para la barra
     const xp = profile?.xp || 0
     const level = profile?.level || 1
-    const xpForNextLevel = level * 100
+    const xpForNextLevel = xpForLevel(level)
     const progressPercent = Math.min((xp / xpForNextLevel) * 100, 100)
 
     // Título actual

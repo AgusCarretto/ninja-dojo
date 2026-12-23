@@ -1,6 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
+import { xpForLevel } from '@/lib/levels'
 
 interface LevelProgressProps {
     xp: number
@@ -8,8 +9,7 @@ interface LevelProgressProps {
 }
 
 export default function LevelProgress({ xp, level }: LevelProgressProps) {
-    // Lógica simple de RPG: Cada nivel requiere 100 * Nivel de XP
-    const xpForNextLevel = level * 100
+    const xpForNextLevel = xpForLevel(level)
     const progressPercent = Math.min((xp / xpForNextLevel) * 100, 100)
 
     return (

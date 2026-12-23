@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getSessionUser } from '@/lib/session-user'
+import { xpForLevel } from '@/lib/levels'
 import { Search, UserPlus, Users, Mail, Check, X, Shield } from 'lucide-react'
 import TopUserBar from '@/components/ui/TopUserBar'
 import DojoLoader from '@/components/ui/DojoLoader'
@@ -335,7 +336,7 @@ export default function SocialPage() {
                                     <div className="w-full bg-black/40 h-1.5 rounded-full mt-2 overflow-hidden">
                                         <div
                                             className="h-full bg-primary"
-                                            style={{ width: `${Math.min((user.xp / (user.level * 100)) * 100, 100)}%` }}
+                                            style={{ width: `${Math.min((user.xp / xpForLevel(user.level)) * 100, 100)}%` }}
                                         />
                                     </div>
                                     <p className="text-[10px] text-text-secondary text-right mt-1">{user.xp} XP total</p>
