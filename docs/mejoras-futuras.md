@@ -34,3 +34,14 @@ Prioridad puesta en lo **visual**, que es lo que convence a la gente.
 | Supabase Pro | que la base no se pause sola | ~25 USD/mes |
 | Vercel Pro | uso comercial (el plan gratis es no comercial) | ~20 USD/mes |
 | Google Play Developer | publicar en Play Store | ~25 USD, pago único |
+
+## Próximo paso decidido (pedido del 23/12/2026)
+
+Prioridad para la próxima sesión de trabajo:
+
+1. **Tutorial guiado:** primera misión, primeras monedas, primer objeto puesto, primera visita a un vecino.
+2. **La isla arranca casi vacía:** sólo el tatami y el fogón. Todo lo demás (dojo, árboles, faroles, etc.) se va desbloqueando.
+3. **La racha pone cosas solas en el mapa:** al llegar a 3, 7, 14, 30… días aparece automáticamente un objeto o detalle nuevo en la isla, como premio visible.
+4. **Expandir el terreno:** la isla crece por nivel o por racha (más terreno, puente, cascada, segunda isla). Al usuario le gustó mucho esta idea.
+
+Ojo al implementarlo: los usuarios que ya existen (por ejemplo `ninja_demo`) tienen la isla completa. Decidir si se les respeta lo que tienen o se los migra al sistema nuevo.
