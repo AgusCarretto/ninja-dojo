@@ -30,6 +30,7 @@ export default function PublicDojoPage() {
     const [alreadyGiven, setAlreadyGiven] = useState(false)
     const [decor, setDecor] = useState<IslandItem[]>([])
     const [progress, setProgress] = useState<IslandProgress>(START_PROGRESS)
+    const [progressOk, setProgressOk] = useState(true)
 
     const supabase = createClient()
 
@@ -60,6 +61,7 @@ export default function PublicDojoPage() {
             setDecor((decorData as IslandItem[] | null) ?? [])
             if (island.error) console.error('get_island_state', island.error.message)
             setProgress(progressFromRow(island.error ? null : island.data))
+            setProgressOk(!island.error)
 
             if (user) {
                 if (user.id === profileData.id) {
@@ -139,7 +141,7 @@ export default function PublicDojoPage() {
                 {/* DOJO 3D */}
                 <div className="absolute inset-0">
                     <Dojo3D
-                        streak={progress.effectiveStreak}
+                        streak={progressOk ? progress.effectiveStreak : profile.streak_count}
                         backgroundId={profile.equipped?.background}
                         fireColorId={profile.equipped?.flame}
                         showPlaceName={false}

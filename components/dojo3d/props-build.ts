@@ -767,8 +767,9 @@ function sleepGeometry(geo: THREE.BufferGeometry) {
 }
 
 interface Kit {
-    S: MeshBuilder; G: MeshBuilder; Gl: MeshBuilder; H: HaloBuilder; F: FallBuilder; P: SplashBuilder
+    S: MeshBuilder; G: MeshBuilder; Gl: MeshBuilder; H: HaloBuilder; F: FallBuilder; P: SplashBuilder; W: SurfaceBuilder
     rand: () => number
+    isolated: boolean  // se dibuja aparte para caer del cielo (agua y farolitos incluidos)
     live: boolean   // despierta y fusionada: aporta brillos, halos, cascadas y salpicaduras
 }
 
@@ -792,17 +793,17 @@ export function createPropsResources(
 
     // lo que no se ve (piezas dormidas o que van a caer) descarta brillos y agua animada acá
     const junk = { Gl: new MeshBuilder(makeRandom(1)), H: new HaloBuilder(makeRandom(1)), F: new FallBuilder(), P: new SplashBuilder(makeRandom(1)) }
-    const iso = new Map<SlotId, { S: MeshBuilder; G: MeshBuilder }>()
+    const iso = new Map<SlotId, { S: MeshBuilder; G: MeshBuilder; W: SurfaceBuilder }>()
     const on = (id: SlotId) => states[id] !== 'hidden'
     const kit = (id: SlotId): Kit => {
         const rand = makeRandom(SLOT_SEEDS[id])
         if (states[id] === 'awake' && isolate.includes(id)) {
-            const k = { S: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 50)), G: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 60)) }
+            const k = { S: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 50)), G: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 60)), W: new SurfaceBuilder() }
             iso.set(id, k)
-            return { ...junk, S: k.S, G: k.G, rand, live: false }
+            return { ...junk, S: k.S, G: k.G, W: k.W, rand, live: false, isolated: true }
         }
-        if (states[id] === 'asleep') return { ...junk, S: Sz, G: Gz, rand, live: false }
-        return { S, G, Gl, H, F, P, rand, live: true }
+        if (states[id] === 'asleep') return { ...junk, S: Sz, G: Gz, W, rand, live: false, isolated: false }
+        return { S, G, Gl, H, F, P, W, rand, live: true, isolated: false }
     }
 
     // los halos de los farolitos van primero (se mueven cada cuadro)
@@ -822,20 +823,20 @@ export function createPropsResources(
 
     // el estanque va antes que el arroyo en la superficie (evita doble mezcla donde se tocan)
     const water = on('water') ? kit('water') : null
-    if (water) buildPond(water.G, W, pal, theme, water.rand)
+    if (water) buildPond(water.G, water.W, pal, theme, water.rand)
     if (on('pagoda')) {
         const k = kit('pagoda')
         buildPagoda(k.S, k.Gl, k.H, pal)
     }
-    const hill = water ? buildHill(water.S, W, pal, theme, water.rand) : null
-    const streamLen = water ? buildStream(water.G, W, pal, water.rand) : 0
+    const hill = water ? buildHill(water.S, water.W, pal, theme, water.rand) : null
+    const streamLen = water ? buildStream(water.G, water.W, pal, water.rand) : 0
     if (water) buildBridge(water.G, pal)
     if (on('path')) {
         const k = kit('path')
         buildPath(k.G, pal, k.rand)
     }
     const tsuKit = on('tsukubai') ? kit('tsukubai') : null
-    const tsu = tsuKit ? buildTsukubai(tsuKit.G, W, pal, tsuKit.rand) : null
+    const tsu = tsuKit ? buildTsukubai(tsuKit.G, tsuKit.W, pal, tsuKit.rand) : null
     if (on('hokora')) {
         const k = kit('hokora')
         buildHokora(k.G, k.Gl, k.H, pal, theme)
@@ -988,20 +989,25 @@ export function createPropsResources(
 
     // piezas aisladas: grupo propio para la animación de caída (no van en root)
     const slotGroups: Partial<Record<SlotId, THREE.Group>> = {}
+    const far = { x: 99, z: 99 }
     iso.forEach((k, id) => {
         const g = new THREE.Group()
         g.name = 'slot-' + id
         addSolid(g, k.S.build(), true)
         addSolid(g, k.G.build(), false)
+        // su agua cae con ella (si no, una lámina de agua quedaría flotando antes de la caída)
+        if (id === 'water' && hill) g.add(new THREE.Mesh(keep(k.W.build()), keep(makeSurfaceMaterial(pal, hill.land, far, streamLen))))
+        if (id === 'tsukubai' && tsu) g.add(new THREE.Mesh(keep(k.W.build()), keep(makeSurfaceMaterial(pal, far, tsu.land, streamLen))))
         slotGroups[id] = g
     })
 
     const glowGeo = Gl.build()
     const glowMesh = glowGeo ? new THREE.Mesh(keep(glowGeo), keep(makeGlowMaterial(pal.glow))) : null
 
-    if (water || tsu) {
-        const far = { x: 99, z: 99 }
-        const surface = new THREE.Mesh(keep(W.build()), keep(makeSurfaceMaterial(pal, hill?.land ?? far, tsu?.land ?? far, streamLen)))
+    const waterHere = !!water && !water.isolated
+    const tsuHere = !!tsuKit && !tsuKit.isolated
+    if (waterHere || tsuHere) {
+        const surface = new THREE.Mesh(keep(W.build()), keep(makeSurfaceMaterial(pal, (waterHere && hill?.land) || far, (tsuHere && tsu?.land) || far, streamLen)))
         root.add(surface)
     }
     if ((water?.live && hill) || tsuKit?.live) {
@@ -1029,8 +1035,11 @@ export function createPropsResources(
         lanternMat.flatShading = false
         const lr = makeRandom(SLOT_SEEDS.lantern_string + 1)
         const colors = str.pivots.map((_, i) => (i % 2 ? pal.lanternWhite : pal.lanternRed))
-        lanterns = keep(instanced(keep(lanternGeometry(lr)), lanternMat, str.pivots.map(p => makeMatrix([p.x, p.y, p.z], [0, str!.yaw, 0])),
-            strLive ? colors : colors.map(c => sleepColor(new THREE.Color(c)))))
+        const strIso = slotGroups.lantern_string
+        const mesh = keep(instanced(keep(lanternGeometry(lr)), lanternMat, str.pivots.map(p => makeMatrix([p.x, p.y, p.z], [0, str!.yaw, 0])),
+            strLive || strIso ? colors : colors.map(c => sleepColor(new THREE.Color(c)))))
+        // cayendo: farolitos prendidos y quietos dentro de su grupo; después vuelven a mecerse
+        if (strIso) { lanternMat.emissiveIntensity = pal.lanternGlow; strIso.add(mesh) } else lanterns = mesh
     }
 
     const swayMat = keep(makeSwayMaterial('grass', 0.32))

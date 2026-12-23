@@ -87,9 +87,10 @@ export interface Dojo3DProps {
     ownerId?: string                     // dueño de la isla (recordar piezas vistas)
     celebrate?: boolean                  // isla propia: las piezas nuevas caen del cielo
     celebrateFirstLoad?: boolean         // tutorial: celebrar también en la primera visita
+    progressKnown?: boolean              // false si el progreso no se pudo cargar
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true }: Dojo3DProps) {
     const [editing, setEditing] = useState(!!editor && startEditing)
     const support = useWebGLSupport()
     const [active, setActive] = useState(true)
@@ -171,6 +172,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         ownerId={ownerId}
                         celebrate={celebrate}
                         celebrateFirstLoad={celebrateFirstLoad}
+                        progressKnown={progressKnown}
                     />
                     {editing && editor && (
                         <EditorHud

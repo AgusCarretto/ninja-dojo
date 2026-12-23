@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { createClient } from '@/lib/supabase'
 import { tutorial, TUTORIAL_DONE } from '@/lib/tutorial'
 import { celebrate } from '@/lib/celebrate'
+import { toast } from 'sonner'
 
 interface StepDef {
     route: string
@@ -96,13 +97,19 @@ export default function TutorialCoach() {
         if (current === 1) { tutorial.complete(1); return }
         if (current === 4) {
             setBusy(true)
-            const { data } = await createClient().rpc('claim_welcome_gift')
-            setBusy(false)
-            if (data?.granted) {
-                celebrate.coins({ amount: 100, from: { x: window.innerWidth / 2, y: window.innerHeight * 0.45 }, label: 'Regalo de bienvenida' })
+            try {
+                const { data, error } = await createClient().rpc('claim_welcome_gift')
+                if (error) throw error
+                if (data?.granted) {
+                    celebrate.coins({ amount: 100, from: { x: window.innerWidth / 2, y: window.innerHeight * 0.45 }, label: 'Regalo de bienvenida' })
+                }
+                tutorial.complete(4)
+                router.refresh()
+            } catch {
+                toast.error('No se pudo entregar el regalo. Probá de nuevo en un momento.')
+            } finally {
+                setBusy(false)
             }
-            tutorial.complete(4)
-            router.refresh()
         }
     }
 

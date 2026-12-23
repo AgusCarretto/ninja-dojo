@@ -25,9 +25,10 @@ interface DojoRoomProps {
     startEditing?: boolean
     neighbors?: Neighbor[]
     progress: IslandProgress
+    progressKnown?: boolean
 }
 
-export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress }: DojoRoomProps) {
+export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true }: DojoRoomProps) {
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
     const decorRef = useRef(decor)
@@ -78,6 +79,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     progress={progress}
                     ownerId={dojoOwnerId}
                     celebrate={isSelf}
+                    progressKnown={progressKnown}
                 />
             </div>
 

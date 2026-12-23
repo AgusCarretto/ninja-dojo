@@ -18,7 +18,7 @@ import { SlotDropDirector } from './SlotDrop'
 import { useNewSlots } from './useNewSlots'
 import { editorStore } from './editor/store'
 import type { IslandItem } from '@/lib/constants/decor'
-import { FULL_PROGRESS, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
+import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
 export interface DojoSceneProps {
     streak: number
@@ -35,6 +35,7 @@ export interface DojoSceneProps {
     ownerId?: string            // dueño (para recordar qué piezas ya vio caer)
     celebrate?: boolean         // sólo en la isla propia: las piezas nuevas caen del cielo
     celebrateFirstLoad?: boolean // tutorial: celebrar aunque sea la primera vez que la ve
+    progressKnown?: boolean     // false si el progreso no se pudo cargar (no celebrar ni recordar)
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -180,10 +181,15 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
-    const states = useMemo(() => slotStates(progress), [progress])
-    const { pending, done } = useNewSlots(celebrate ? ownerId : undefined, states, { celebrateFirstLoad })
+    // por clave: un router.refresh() trae un objeto nuevo con el mismo progreso y no debe rearmar la isla
+    const pkey = progressKey(progress)
+    const states = useMemo(() => {
+        const [level, best, eff, task] = pkey.split('|').map(Number)
+        return slotStates({ level, bestStreak: best, effectiveStreak: eff, hasCompletedTask: task === 1 })
+    }, [pkey])
+    const { pending, done } = useNewSlots(celebrate ? ownerId : undefined, states, { celebrateFirstLoad, known: progressKnown })
     const isolate = useMemo(() => pending.filter(id => states[id] === 'awake'), [pending, states])
     const current = pending[0] ?? null
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])

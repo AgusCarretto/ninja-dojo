@@ -61,3 +61,25 @@ test('escalera: 17 piezas únicas con marcador dentro de la isla', () => {
     assert.equal(new Set(ids).size, 17)
     for (const s of ISLAND_LADDER) assert.ok(s.marker.x ** 2 + s.marker.z ** 2 <= 34, s.id)
 })
+
+// --- correcciones de la revisión final ---
+import { progressKey } from '../../lib/island/progress.ts'
+import { initialSeen } from '../../lib/island/seen.ts'
+
+test('progressKey: mismo progreso, misma clave (no reconstruir la isla en cada refresh)', () => {
+    const a = { level: 3, bestStreak: 8, effectiveStreak: 2, hasCompletedTask: true }
+    assert.equal(progressKey(a), progressKey({ ...a }))
+    assert.notEqual(progressKey(a), progressKey({ ...a, effectiveStreak: 3 }))
+})
+
+test('initialSeen: si el progreso no se pudo cargar, no se celebra ni se guarda nada', () => {
+    assert.equal(initialSeen({ raw: null, earned: [], celebrateFirstLoad: false, known: false }), 'off')
+})
+
+test('initialSeen: primera visita con progreso conocido marca lo ganado como visto', () => {
+    assert.deepEqual([...initialSeen({ raw: null, earned: ['path', 'katana'], celebrateFirstLoad: false, known: true })], ['path', 'katana'])
+})
+
+test('initialSeen: con registro guardado se usa el registro', () => {
+    assert.deepEqual([...initialSeen({ raw: '["path"]', earned: ['path', 'torii'], celebrateFirstLoad: false, known: true })], ['path'])
+})

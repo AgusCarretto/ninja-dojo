@@ -81,3 +81,8 @@ export function progressFromRow(
         hasCompletedTask: row.has_completed_task,
     }
 }
+
+/** Clave estable del progreso: el mismo progreso de un refresh nuevo no reconstruye la isla. */
+export function progressKey(p: IslandProgress): string {
+    return `${p.level}|${p.bestStreak}|${p.effectiveStreak}|${p.hasCompletedTask ? 1 : 0}`
+}

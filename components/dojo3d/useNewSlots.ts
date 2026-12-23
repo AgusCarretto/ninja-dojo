@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ISLAND_LADDER, type SlotId, type SlotState } from '@/lib/island/progress'
+import { initialSeen } from '@/lib/island/seen'
 
 const keyOf = (owner: string) => `island-seen:v1:${owner}`
 type Seen = Set<SlotId> | 'off'
@@ -13,12 +14,11 @@ function earned(states: Record<SlotId, SlotState>): SlotId[] {
     return ISLAND_LADDER.map(s => s.id).filter(id => states[id] !== 'hidden')
 }
 
-function load(owner: string | undefined, states: Record<SlotId, SlotState>, celebrateFirstLoad: boolean): Seen {
+function load(owner: string | undefined, states: Record<SlotId, SlotState>, celebrateFirstLoad: boolean, known: boolean): Seen {
     if (!owner) return 'off'
     try {
         const raw = window.localStorage.getItem(keyOf(owner))
-        if (raw) return new Set(JSON.parse(raw) as SlotId[])
-        return new Set(celebrateFirstLoad ? [] : earned(states))
+        return initialSeen({ raw, earned: earned(states), celebrateFirstLoad, known })
     } catch {
         return 'off'   // sin localStorage (incógnito estricto): sin celebración
     }
@@ -27,9 +27,9 @@ function load(owner: string | undefined, states: Record<SlotId, SlotState>, cele
 export function useNewSlots(
     ownerId: string | undefined,
     states: Record<SlotId, SlotState>,
-    opts: { celebrateFirstLoad: boolean },
+    opts: { celebrateFirstLoad: boolean; known: boolean },
 ): { pending: SlotId[]; done: (id: SlotId) => void } {
-    const [seen, setSeen] = useState<Seen>(() => load(ownerId, states, opts.celebrateFirstLoad))
+    const [seen, setSeen] = useState<Seen>(() => load(ownerId, states, opts.celebrateFirstLoad, opts.known))
 
     useEffect(() => {
         if (seen === 'off' || !ownerId) return

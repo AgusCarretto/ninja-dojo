@@ -108,6 +108,7 @@ export default async function Home({
           startEditing={decorar === '1'}
           neighbors={neighbors}
           progress={progress}
+          progressKnown={!island.error}
         />
 
         {currentStreak === 0 && (
