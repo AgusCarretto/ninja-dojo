@@ -12,6 +12,7 @@ import AchievementBadges from '@/components/dojo/AchievementBadges'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/types'
 import type { IslandItem } from '@/lib/constants/decor'
+import { progressFromRow, START_PROGRESS, type IslandProgress } from '@/lib/island/progress'
 
 type PublicDojoProfile = Pick<Profile, 'id' | 'username' | 'level' | 'streak_count' | 'equipped' | 'avatar_url'>
 
@@ -27,6 +28,7 @@ export default function PublicDojoPage() {
     const [honorsLeft, setHonorsLeft] = useState(3)
     const [alreadyGiven, setAlreadyGiven] = useState(false)
     const [decor, setDecor] = useState<IslandItem[]>([])
+    const [progress, setProgress] = useState<IslandProgress>(START_PROGRESS)
 
     const supabase = createClient()
 
@@ -49,13 +51,14 @@ export default function PublicDojoPage() {
             }
             setProfile(profileData)
 
-            // Objetos colocados en su isla (los guardados no se ven)
-            const { data: decorData } = await supabase
-                .from('island_items')
-                .select('id, item_id, x, z, rot, placed')
-                .eq('user_id', profileData.id)
-                .eq('placed', true)
+            // Objetos colocados en su isla (los guardados no se ven) y cuánto creció la isla
+            const [{ data: decorData }, island] = await Promise.all([
+                supabase.from('island_items').select('id, item_id, x, z, rot, placed').eq('user_id', profileData.id).eq('placed', true),
+                supabase.rpc('get_island_state', { p_user: profileData.id }),
+            ])
             setDecor((decorData as IslandItem[] | null) ?? [])
+            if (island.error) console.error('get_island_state', island.error.message)
+            setProgress(progressFromRow(island.error ? null : island.data))
 
             if (user) {
                 if (user.id === profileData.id) {
@@ -134,11 +137,12 @@ export default function PublicDojoPage() {
                 {/* DOJO 3D */}
                 <div className="absolute inset-0">
                     <Dojo3D
-                        streak={profile.streak_count}
+                        streak={progress.effectiveStreak}
                         backgroundId={profile.equipped?.background}
                         fireColorId={profile.equipped?.flame}
                         showPlaceName={false}
                         decor={decor}
+                        progress={progress}
                     />
                 </div>
 

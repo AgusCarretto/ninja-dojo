@@ -8,6 +8,7 @@ import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import { createClient } from '@/lib/supabase'
 import { celebrate } from '@/lib/celebrate'
 import type { IslandItem } from '@/lib/constants/decor'
+import type { IslandProgress } from '@/lib/island/progress'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
 
 interface DojoRoomProps {
@@ -22,9 +23,10 @@ interface DojoRoomProps {
     initialDecor?: IslandItem[]
     startEditing?: boolean
     neighbors?: Neighbor[]
+    progress: IslandProgress
 }
 
-export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [] }: DojoRoomProps) {
+export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress }: DojoRoomProps) {
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
     const decorRef = useRef(decor)
@@ -71,6 +73,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     decor={decor}
                     editor={editor}
                     startEditing={startEditing}
+                    progress={progress}
                 />
             </div>
 

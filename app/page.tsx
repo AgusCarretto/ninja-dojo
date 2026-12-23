@@ -9,6 +9,7 @@ import TopUserBar from '@/components/ui/TopUserBar'
 import DojoRoom from '@/components/dojo/DojoRoom'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { Neighbor } from '@/components/dojo/NeighborsStrip'
+import { progressFromRow } from '@/lib/island/progress'
 
 // Esta página es asíncrona porque busca datos en el servidor
 type ServerClient = Awaited<ReturnType<typeof createClient>>
@@ -70,22 +71,16 @@ export default async function Home({
     redirect('/login')
   }
 
-  // 2. Buscamos su perfil de guerrero
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()
-
-  // 3. Los objetos de su isla (colocados y guardados)
-  const { data: decor } = await supabase
-    .from('island_items')
-    .select('id, item_id, x, z, rot, placed')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
-
-  // 4. Islas vecinas: primero los aliados, después los de mejor racha
-  const neighbors = await loadNeighbors(supabase, user.id)
+  // 2-5 en paralelo: perfil, objetos de la isla, estado de la isla y vecinos
+  const [{ data: profile }, { data: decor }, island, neighbors] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).single(),
+    supabase.from('island_items').select('id, item_id, x, z, rot, placed').eq('user_id', user.id).order('created_at', { ascending: true }),
+    supabase.rpc('get_island_state', { p_user: user.id }),
+    // islas vecinas: primero los aliados, después los de mejor racha
+    loadNeighbors(supabase, user.id),
+  ])
+  if (island.error) console.error('get_island_state', island.error.message)
+  const progress = progressFromRow(island.error ? null : island.data)
 
 
   // Si no hay perfil (error raro), mostramos datos default
@@ -112,6 +107,7 @@ export default async function Home({
           initialDecor={(decor as IslandItem[] | null) ?? []}
           startEditing={decorar === '1'}
           neighbors={neighbors}
+          progress={progress}
         />
 
         {currentStreak === 0 && (
