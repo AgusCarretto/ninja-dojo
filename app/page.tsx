@@ -2,7 +2,6 @@ import { createClient } from '@/lib/server-client'
 import { redirect } from 'next/navigation'
 import SignOutButton from '@/components/ui/SignOutButton'
 import LevelProgress from '@/components/dojo/LevelProgress'
-import LevelUpModal from '@/components/dojo/LevelUpModal'
 import StreakWatcher from '@/components/dojo/StreakWatcher'
 import GoldDisplay from '@/components/dojo/GoldDisplay'
 import TopUserBar from '@/components/ui/TopUserBar'
@@ -110,6 +109,7 @@ export default async function Home({
           neighbors={neighbors}
           progress={progress}
           progressKnown={!island.error}
+          levelSeen={profile ? (profile.level_seen ?? null) : null}
         />
 
         {currentStreak === 0 && (
@@ -118,7 +118,6 @@ export default async function Home({
           </p>
         )}
       </section>
-      <LevelUpModal currentLevel={profile?.level || 1} />
     </main>
   )
 }

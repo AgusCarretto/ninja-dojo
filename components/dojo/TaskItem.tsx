@@ -134,6 +134,12 @@ export default function TaskItem({ task, completeTask }: TaskItemProps) {
 
             celebrate.achievements(result?.achievements)
 
+            // El festejo grande se guarda para cuando vuelva al dojo; acá solo un aviso
+            if (result?.leveled_up) {
+                const level = result.level
+                setTimeout(() => toast.success(`¡Nivel ${level}! Volvé al dojo a ver qué cambió`), 900)
+            }
+
             // Se pliega cuando ya se vio el corte (si el refresh no la sacó antes)
             const wait = Math.max(0, SLASH_HOLD_MS - (performance.now() - startedAt))
             setTimeout(() => setPhase(p => (p === 'slashed' ? 'collapsing' : p)), wait)

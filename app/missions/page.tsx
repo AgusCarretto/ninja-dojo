@@ -2,7 +2,6 @@ import { createClient } from '@/lib/server-client'
 import { redirect } from 'next/navigation'
 import MissionBoard from '@/components/dojo/MissionBoard'
 import TaskManager from '@/components/dojo/TaskManager'
-import LevelUpModal from '@/components/dojo/LevelUpModal'
 import TopUserBar from '@/components/ui/TopUserBar' // <--- 1. Importar la Barra
 import { getSessionUser } from '@/lib/session-user'
 
@@ -46,9 +45,6 @@ export default async function MissionsPage() {
             </div>
 
             <TaskManager />
-
-            {/* profile puede ser null si falla la carga, protegemos con || 1 */}
-            <LevelUpModal currentLevel={profile?.level || 1} />
         </main>
     )
 }

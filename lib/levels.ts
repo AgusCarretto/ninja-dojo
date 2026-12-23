@@ -13,3 +13,8 @@ export function totalXpToReach(level: number): number {
     for (let l = 1; l < level; l++) total += xpForLevel(l)
     return total
 }
+
+/** Hay que festejar en el dojo: el nivel actual es mayor al último festejado (null = no se sabe). */
+export function levelUpDue(level: number, levelSeen: number | null): boolean {
+    return levelSeen !== null && level > levelSeen
+}

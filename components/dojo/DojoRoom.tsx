@@ -8,6 +8,8 @@ import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import { createClient } from '@/lib/supabase'
 import { tutorial } from '@/lib/tutorial'
 import { celebrate } from '@/lib/celebrate'
+import { levelUpDue } from '@/lib/levels'
+import LevelUpModal from '@/components/dojo/LevelUpModal'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { IslandProgress } from '@/lib/island/progress'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
@@ -26,11 +28,22 @@ interface DojoRoomProps {
     neighbors?: Neighbor[]
     progress: IslandProgress
     progressKnown?: boolean
+    /** último nivel festejado (profiles.level_seen); null = no se pudo leer → no se festeja */
+    levelSeen?: number | null
 }
 
-export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true }: DojoRoomProps) {
+export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true, levelSeen = null }: DojoRoomProps) {
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
+    // Festejo de nivel al llegar al dojo propio (no en Misiones)
+    const [levelUpOpen, setLevelUpOpen] = useState(() => isSelf && levelUpDue(progress.level, levelSeen))
+    const closeLevelUp = () => {
+        setLevelUpOpen(false)
+        void (async () => {
+            const { error } = await supabase.from('profiles').update({ level_seen: progress.level }).eq('id', dojoOwnerId)
+            if (error) console.error('level_seen', error.message)
+        })()
+    }
     const decorRef = useRef(decor)
     useEffect(() => { decorRef.current = decor }, [decor])
 
@@ -89,6 +102,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                 <ScrollWall dojoOwnerId={dojoOwnerId} currentUserId={currentUserId} isSelf={isSelf} />
             </div>
 
+            {isSelf && <LevelUpModal level={progress.level} open={levelUpOpen} onClose={closeLevelUp} />}
         </div>
     )
 }
