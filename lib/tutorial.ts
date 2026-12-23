@@ -4,6 +4,7 @@
 // Cualquier parte de la app avisa con tutorial.complete(n); sólo cuenta si es el paso que toca.
 
 import { createClient } from '@/lib/supabase'
+import { persistStep } from '@/lib/tutorial-persist'
 
 export const TUTORIAL_DONE = 99
 export const TUTORIAL_STEPS = 7
@@ -24,7 +25,7 @@ function set(next: TutorialState) {
 
 function persist(step: number) {
     if (!state.userId) return
-    void createClient().from('profiles').update({ tutorial_step: step }).eq('id', state.userId)
+    void persistStep(createClient(), state.userId, step)
 }
 
 export const tutorial = {
