@@ -7,6 +7,7 @@ import type { SceneTheme } from './theme'
 import { getSoftTexture, makeRandom } from './textures'
 import { ISLAND_RADIUS, ISLAND_SEGMENTS, TREE_SPOTS, isOccupied } from './layout'
 import StaticBatch from './StaticBatch'
+import type { SlotId, SlotState } from '@/lib/island/progress'
 
 // Altura de la superficie de la tarima: el fuego y el ninja se apoyan acá.
 export const DECK_TOP = 0.22
@@ -195,7 +196,7 @@ function Torii({ theme }: { theme: SceneTheme }) {
     )
 }
 
-function StoneLantern({ position }: { position: [number, number, number] }) {
+function StoneLantern({ position, lit = true }: { position: [number, number, number]; lit?: boolean }) {
     const light = useRef<THREE.MeshStandardMaterial>(null)
     const halo = useRef<THREE.Sprite>(null)
     const seed = position[0] * 3.1
@@ -220,10 +221,12 @@ function StoneLantern({ position }: { position: [number, number, number] }) {
                 <cylinderGeometry args={[0.27, 0.22, 0.09, 6]} />
                 {stone}
             </mesh>
-            {/* caja de luz */}
+            {/* caja de luz (apagada: papel gris, se fusiona con la piedra) */}
             <mesh position={[0, 0.93, 0]}>
                 <boxGeometry args={[0.24, 0.26, 0.24]} />
-                <meshStandardMaterial ref={light} color="#ffcf7a" emissive="#ffa040" emissiveIntensity={2.2} toneMapped={false} />
+                {lit
+                    ? <meshStandardMaterial ref={light} color="#ffcf7a" emissive="#ffa040" emissiveIntensity={2.2} toneMapped={false} />
+                    : <meshStandardMaterial color="#8a8378" roughness={0.9} />}
             </mesh>
             {[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([x, z], i) => (
                 <mesh key={i} position={[x * 0.14, 0.93, z * 0.14]} castShadow>
@@ -239,16 +242,18 @@ function StoneLantern({ position }: { position: [number, number, number] }) {
                 <sphereGeometry args={[0.07, 8, 6]} />
                 {stone}
             </mesh>
-            <sprite ref={halo} position={[0, 0.93, 0]}>
-                <spriteMaterial map={getSoftTexture()} color="#ffb060" transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} />
-            </sprite>
+            {lit && (
+                <sprite ref={halo} position={[0, 0.93, 0]}>
+                    <spriteMaterial map={getSoftTexture()} color="#ffb060" transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} />
+                </sprite>
+            )}
         </group>
     )
 }
 
 // ---------- FLORA ----------
 
-function CherryTree({ position, scale = 1, pink = '#ff9ec4' }: { position: [number, number, number]; scale?: number; pink?: string }) {
+function CherryTree({ position, scale = 1, pink = '#ff9ec4', bare = false }: { position: [number, number, number]; scale?: number; pink?: string; bare?: boolean }) {
     const blossoms = useMemo(() => {
         const base = new THREE.Color(pink)
         return [
@@ -274,7 +279,7 @@ function CherryTree({ position, scale = 1, pink = '#ff9ec4' }: { position: [numb
                 <cylinderGeometry args={[0.05, 0.08, 0.7, 6]} />
                 <meshStandardMaterial color="#4a2e26" flatShading roughness={1} />
             </mesh>
-            {blossoms.map((b, i) => (
+            {!bare && blossoms.map((b, i) => (
                 <mesh key={i} position={b.pos} castShadow>
                     <icosahedronGeometry args={[b.r, 1]} />
                     <meshStandardMaterial color={b.color} flatShading roughness={0.8} emissive={b.color} emissiveIntensity={0.08} />
@@ -376,34 +381,29 @@ function DeadTree({ position, scale = 1 }: { position: [number, number, number];
     )
 }
 
-function Flora({ theme }: { theme: SceneTheme }) {
+// Árboles en TREE_SPOTS: sólo los índices pedidos. bare = dormidos (cerezos sin flores).
+function Flora({ theme, only, bare = false }: { theme: SceneTheme; only: number[]; bare?: boolean }) {
     const at = (i: number): [number, number, number] => [TREE_SPOTS[i].x, 0, TREE_SPOTS[i].z]
-    switch (theme.flora) {
-        case 'cherry':
-            return (
-                <>
-                    <CherryTree position={at(0)} scale={1.2} />
-                    <CherryTree position={at(1)} scale={1.0} pink="#ffb3d1" />
-                    <PineTree position={at(2)} scale={1.0} />
-                    <CherryTree position={at(3)} scale={0.9} pink="#ffc4dc" />
-                    <CherryTree position={at(4)} scale={1.05} />
-                </>
-            )
-        case 'bamboo':
-            return <>{TREE_SPOTS.map((_, i) => <BambooGrove key={i} position={at(i)} />)}</>
-        case 'dead':
-            return (
-                <>
-                    {TREE_SPOTS.map((_, i) => <DeadTree key={i} position={at(i)} scale={0.9 + (i % 3) * 0.15} />)}
-                </>
-            )
-        default:
-            return (
-                <>
-                    {TREE_SPOTS.map((_, i) => <PineTree key={i} position={at(i)} scale={0.85 + (i % 3) * 0.15} />)}
-                </>
-            )
+    const tree = (i: number) => {
+        switch (theme.flora) {
+            case 'cherry': {
+                const cherry: Record<number, { scale: number; pink?: string }> = {
+                    0: { scale: 1.2 }, 1: { scale: 1.0, pink: '#ffb3d1' }, 3: { scale: 0.9, pink: '#ffc4dc' }, 4: { scale: 1.05 },
+                }
+                const c = cherry[i]
+                return c
+                    ? <CherryTree key={i} position={at(i)} scale={c.scale} pink={c.pink} bare={bare} />
+                    : <PineTree key={i} position={at(i)} scale={1.0} />
+            }
+            case 'bamboo':
+                return <BambooGrove key={i} position={at(i)} />
+            case 'dead':
+                return <DeadTree key={i} position={at(i)} scale={0.9 + (i % 3) * 0.15} />
+            default:
+                return <PineTree key={i} position={at(i)} scale={0.85 + (i % 3) * 0.15} />
+        }
     }
+    return <>{only.map(tree)}</>
 }
 
 // ---------- DETALLES ----------
@@ -536,9 +536,8 @@ function KatanaStand() {
     )
 }
 
-// Detalles sobre la tarima: bonsái en maceta y juego de té
-function DeckDecor() {
-    const ceramic = <meshStandardMaterial color="#e9e2d4" roughness={0.35} />
+// Detalles sobre la tarima: bonsái en maceta
+function DeckBonsai() {
     const pot = <meshStandardMaterial color="#3b4a6b" roughness={0.4} />
     return (
         <group position={[0, DECK_TOP, 0]}>
@@ -559,6 +558,15 @@ function DeckDecor() {
                     </mesh>
                 ))}
             </group>
+        </group>
+    )
+}
+
+// Detalles sobre la tarima: juego de té
+function TeaSet() {
+    const ceramic = <meshStandardMaterial color="#e9e2d4" roughness={0.35} />
+    return (
+        <group position={[0, DECK_TOP, 0]}>
             {/* juego de té (esquina delantera izquierda) */}
             <group position={[-1.3, 0, 1.25]} rotation={[0, 0.4, 0]}>
                 <mesh position={[0, 0.1, 0]} castShadow>
@@ -629,22 +637,47 @@ function FloatingRocks({ theme }: { theme: SceneTheme }) {
     )
 }
 
-export default function Island({ theme }: { theme: SceneTheme }) {
+// Qué árboles (índice en TREE_SPOTS) trae cada pieza de la escalera
+const TREE_SLOTS: [SlotId, number[]][] = [['tree_1', [0]], ['trees_2', [1, 2]], ['trees_3', [3, 4]]]
+
+// Piezas de la escalera que dibuja este archivo, en el estado pedido (despierta o dormida)
+function SlotPieces({ theme, states, want }: { theme: SceneTheme; states: Record<SlotId, SlotState>; want: SlotState }) {
+    const on = (id: SlotId) => states[id] === want
+    const asleep = want === 'asleep'
+    const trees = TREE_SLOTS.filter(([id]) => on(id)).flatMap(([, idx]) => idx)
+    return (
+        <>
+            {on('path') && <Stones />}
+            {on('katana') && <KatanaStand />}
+            {on('tea') && <TeaSet />}
+            {on('bonsai') && <DeckBonsai />}
+            {on('nobori') && <Nobori theme={theme} />}
+            {on('lantern_l') && <StoneLantern position={[-2.45, 0, 1.35]} lit={!asleep} />}
+            {on('lantern_r') && <StoneLantern position={[2.45, 0, 1.55]} lit={!asleep} />}
+            {on('torii') && <Torii theme={theme} />}
+            {trees.length > 0 && <Flora theme={theme} only={trees} bare={asleep} />}
+        </>
+    )
+}
+
+const keyOf = (states: Record<SlotId, SlotState>, want: SlotState) =>
+    (Object.keys(states) as SlotId[]).filter(id => states[id] === want).join(',')
+
+export default function Island({ theme, states }: { theme: SceneTheme; states: Record<SlotId, SlotState> }) {
+    const asleepKey = keyOf(states, 'asleep')
     return (
         <group>
             <Rock theme={theme} />
-            {/* todo lo fijo se une en pocas mallas (rendimiento en celular) */}
-            <StaticBatch>
+            {/* todo lo fijo se une en pocas mallas (rendimiento en celular); se rearma si cambia el progreso */}
+            <StaticBatch key={'awake:' + keyOf(states, 'awake')}>
                 <Deck theme={theme} />
-                <Torii theme={theme} />
-                <StoneLantern position={[-2.45, 0, 1.35]} />
-                <StoneLantern position={[2.45, 0, 1.55]} />
-                <Flora theme={theme} />
-                <Stones />
-                <Nobori theme={theme} />
-                <KatanaStand />
-                <DeckDecor />
+                <SlotPieces theme={theme} states={states} want="awake" />
             </StaticBatch>
+            {asleepKey && (
+                <StaticBatch key={'asleep:' + asleepKey} desaturate={0.85}>
+                    <SlotPieces theme={theme} states={states} want="asleep" />
+                </StaticBatch>
+            )}
             <FloatingRocks theme={theme} />
         </group>
     )

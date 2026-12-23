@@ -7,6 +7,7 @@ import useSound from 'use-sound'
 import { Flame, Sparkles, Mountain, Swords } from 'lucide-react'
 import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import type { IslandItem } from '@/lib/constants/decor'
+import type { IslandProgress } from '@/lib/island/progress'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
 import { useSoundContext } from '@/components/ui/SoundContext'
@@ -54,7 +55,15 @@ function Chip({ active, onClick, children, color }: { active: boolean; onClick: 
 }
 
 export default function DemoClient() {
-    const [streak, setStreak] = useState(12)
+    const [streak, setStreakRaw] = useState(12)
+    // isla progresiva: la mejor racha nunca baja; romper la racha duerme las piezas
+    const [best, setBest] = useState(12)
+    const [level, setLevel] = useState(4)
+    const setStreak = (n: number) => { setStreakRaw(n); setBest(b => Math.max(b, n)) }
+    const progress: IslandProgress = useMemo(
+        () => ({ level, bestStreak: best, effectiveStreak: streak, hasCompletedTask: level > 1 || best > 0 }),
+        [level, best, streak],
+    )
     const [background, setBackground] = useState('bg_mountain')
     const [flame, setFlame] = useState<string | undefined>(undefined)
     const { isMuted } = useSoundContext()
@@ -93,7 +102,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>
@@ -135,6 +144,20 @@ export default function DemoClient() {
                                 {p.label}
                             </Chip>
                         ))}
+                    </div>
+                </div>
+
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/50">Tu isla</h2>
+                        <span className="text-[11px] font-bold text-white/40">Nivel {level} · mejor racha {best}</span>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+                        {[1, 2, 3, 4, 5].map(l => (
+                            <Chip key={l} active={level === l} onClick={() => setLevel(l)}>Nv {l}</Chip>
+                        ))}
+                        <Chip active={false} onClick={() => setStreakRaw(0)}>💤 Romper racha</Chip>
+                        <Chip active={false} onClick={() => { setStreakRaw(0); setBest(0); setLevel(1) }}>🌱 Isla nueva</Chip>
                     </div>
                 </div>
 

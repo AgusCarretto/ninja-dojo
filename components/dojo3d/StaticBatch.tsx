@@ -23,7 +23,8 @@ interface Bucket {
     receive: boolean
 }
 
-export default function StaticBatch({ children }: { children: React.ReactNode }) {
+// desaturate (0-1): mezcla los colores hacia gris y los oscurece un poco (piezas "dormidas").
+export default function StaticBatch({ children, desaturate = 0 }: { children: React.ReactNode; desaturate?: number }) {
     const group = useRef<THREE.Group>(null)
 
     useLayoutEffect(() => {
@@ -55,10 +56,16 @@ export default function StaticBatch({ children }: { children: React.ReactNode })
             geo.applyMatrix4(rel)
             const n = geo.getAttribute('position').count
             const colors = new Float32Array(n * 3)
+            const { r, g, b: bl } = mat.color
+            const lum = r * 0.3 + g * 0.59 + bl * 0.11
+            const dim = 1 - desaturate * 0.22
+            const cr = (r + (lum - r) * desaturate) * dim
+            const cg = (g + (lum - g) * desaturate) * dim
+            const cb = (bl + (lum - bl) * desaturate) * dim
             for (let i = 0; i < n; i++) {
-                colors[i * 3] = mat.color.r
-                colors[i * 3 + 1] = mat.color.g
-                colors[i * 3 + 2] = mat.color.b
+                colors[i * 3] = cr
+                colors[i * 3 + 1] = cg
+                colors[i * 3 + 2] = cb
             }
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
 
@@ -105,7 +112,7 @@ export default function StaticBatch({ children }: { children: React.ReactNode })
             })
             hidden.forEach(o => { o.visible = true })
         }
-    }, [])
+    }, [desaturate])
 
     return <group ref={group}>{children}</group>
 }

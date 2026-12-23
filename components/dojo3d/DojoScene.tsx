@@ -15,6 +15,7 @@ import Ninja from './Ninja'
 import IslandDecor from './IslandDecor'
 import { editorStore } from './editor/store'
 import type { IslandItem } from '@/lib/constants/decor'
+import { FULL_PROGRESS, slotStates, type IslandProgress } from '@/lib/island/progress'
 
 export interface DojoSceneProps {
     streak: number
@@ -26,6 +27,7 @@ export interface DojoSceneProps {
     onReady?: () => void        // se llama cuando ya se pintaron los primeros cuadros
     decor?: IslandItem[]        // objetos comprados (se dibujan los colocados)
     editing?: boolean           // modo decorar: cámara alta y controles de colocación
+    progress?: IslandProgress   // progreso del dueño (sin dato: isla completa)
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -153,9 +155,11 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
 // Avisa cuando la escena ya pintó (tras compilar shaders): el wrapper saca el loader
 function ReadySignal({ onReady }: { onReady?: () => void }) {
     const frames = useRef(0)
-    useFrame(() => {
+    useFrame((state) => {
         frames.current += 1
         if (frames.current === 3) onReady?.()
+        // en desarrollo: deja el renderer a mano para medir llamadas de dibujo desde la consola
+        if (frames.current === 3 && process.env.NODE_ENV !== 'production') (window as unknown as { __dojoGl?: THREE.WebGLRenderer }).__dojoGl = state.gl
     })
     return null
 }
@@ -169,8 +173,9 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
+    const states = useMemo(() => slotStates(progress), [progress])
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
     const intensity = getFlameIntensity(streak)
     const [dpr, setDpr] = useState(1.75)
@@ -193,7 +198,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             <Sky theme={theme} />
             <Landscape variant={variant} theme={theme} />
             <Floating>
-                <Island key={variant} theme={theme} />
+                <Island key={variant} theme={theme} states={states} />
                 <IslandProps variant={variant} theme={theme} />
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
                     <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />

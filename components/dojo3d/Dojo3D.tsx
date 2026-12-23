@@ -9,6 +9,7 @@ import StreakFlame from '@/components/dojo/StreakFlame'
 import { getFlamePalette, getTheme } from './theme'
 import { Hammer } from 'lucide-react'
 import type { IslandItem } from '@/lib/constants/decor'
+import type { IslandProgress } from '@/lib/island/progress'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
 
 export type { IslandEditorCallbacks }
@@ -82,9 +83,10 @@ export interface Dojo3DProps {
     decor?: IslandItem[]                 // objetos de la isla (se dibujan los colocados)
     editor?: IslandEditorCallbacks       // si viene, se puede decorar (solo el dueño)
     startEditing?: boolean               // abrir directo en modo decorar (?decorar=1)
+    progress?: IslandProgress            // progreso del dueño; sin dato = isla completa (landing)
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress }: Dojo3DProps) {
     const [editing, setEditing] = useState(!!editor && startEditing)
     const support = useWebGLSupport()
     const [active, setActive] = useState(true)
@@ -147,6 +149,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         onReady={() => setReady(true)}
                         decor={decor}
                         editing={editing}
+                        progress={progress}
                     />
                     {editing && editor && (
                         <EditorHud
