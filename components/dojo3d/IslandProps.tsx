@@ -9,11 +9,16 @@ import * as THREE from 'three'
 import type { BgVariant, SceneTheme } from './theme'
 import { createPropsResources } from './props-build'
 import { PROPS_HALF_H, PROPS_TIME } from './props-kit'
+import type { SlotId, SlotState } from '@/lib/island/progress'
 
 export interface IslandPropsProps {
     variant: BgVariant
     theme: SceneTheme
+    states: Record<SlotId, SlotState>
+    isolate?: SlotId[]          // piezas que se dibujan aparte (para animarlas al ganarlas)
 }
+
+const NONE: SlotId[] = []
 
 interface Scratch {
     m: THREE.Matrix4
@@ -23,8 +28,8 @@ interface Scratch {
     one: THREE.Vector3
 }
 
-export default function IslandProps({ variant, theme }: IslandPropsProps) {
-    const res = useMemo(() => createPropsResources(theme, variant), [theme, variant])
+export default function IslandProps({ variant, theme, states, isolate = NONE }: IslandPropsProps) {
+    const res = useMemo(() => createPropsResources(theme, variant, states, isolate), [theme, variant, states, isolate])
     useEffect(() => () => res.dispose(), [res])
 
     const glowRef = useRef<THREE.Mesh>(null)
@@ -47,7 +52,10 @@ export default function IslandProps({ variant, theme }: IslandPropsProps) {
         // farolitos: se mecen colgados de la cuerda y su halo los sigue
         const lanterns = lanternRef.current
         const halos = haloRef.current
-        if (!lanterns || !halos) return
+        if (!lanterns || !halos || !res.lanternHalos) {
+            if (lanterns) (lanterns.material as THREE.MeshStandardMaterial).emissiveIntensity = res.lanternBase
+            return
+        }
         if (!scratch.current) {
             scratch.current = {
                 m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(),
@@ -77,8 +85,9 @@ export default function IslandProps({ variant, theme }: IslandPropsProps) {
         <group>
             <primitive object={res.root} />
             {res.glowMesh && <primitive ref={glowRef} object={res.glowMesh} />}
-            <primitive ref={lanternRef} object={res.lanterns} />
+            {res.lanterns && <primitive ref={lanternRef} object={res.lanterns} />}
             <primitive ref={haloRef} object={res.halos} />
+            {Object.entries(res.slotGroups).map(([id, g]) => <primitive key={id} object={g} />)}
         </group>
     )
 }

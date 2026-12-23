@@ -2,6 +2,7 @@
 // (pagoda+colina con sombra, detalles bajos, brillos), agua, partículas e instancias.
 import * as THREE from 'three'
 import type { BgVariant, SceneTheme } from './theme'
+import type { SlotId, SlotState } from '@/lib/island/progress'
 import { makeRandom } from './textures'
 import { HILL_SPOT, ISLAND_RADIUS, LANTERN_STRING, PAGODA_SPOT, POND_SPOT, TREE_SPOTS } from './layout'
 import {
@@ -729,85 +730,165 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.M
 export interface PropsResources {
     root: THREE.Group
     glowMesh: THREE.Mesh | null
-    lanterns: THREE.InstancedMesh
+    lanterns: THREE.InstancedMesh | null   // null si la guirnalda no está ganada
     halos: THREE.Points
     pivots: THREE.Vector3[]
     lanternYaw: number
+    lanternHalos: boolean                  // los primeros halos son de los farolitos (se mueven con ellos)
     glowBase: number
     lanternBase: number
+    slotGroups: Partial<Record<SlotId, THREE.Group>>  // piezas aisladas para animarlas al ganarlas
     dispose: () => void
 }
 
-export function createPropsResources(theme: SceneTheme, variant: BgVariant): PropsResources {
+// Un generador por pieza: ganar una pieza no mueve lo que ya estaba (pasto, flores, árboles).
+const SLOT_SEEDS: Record<SlotId, number> = {
+    path: 101, katana: 102, tea: 103, nobori: 104, bonsai: 105, lantern_l: 106, lantern_r: 107, flowers: 108,
+    tree_1: 109, torii: 110, trees_2: 111, tsukubai: 112, water: 113, lantern_string: 114, hokora: 115, pagoda: 116, trees_3: 117,
+}
+const ALL_AWAKE = Object.fromEntries(Object.keys(SLOT_SEEDS).map(id => [id, 'awake'])) as Record<SlotId, SlotState>
+
+// Colores apagados para piezas dormidas (mismo criterio que StaticBatch.desaturate)
+function sleepColor(c: THREE.Color, d = 0.85): THREE.Color {
+    const lum = c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+    const dim = 1 - d * 0.22
+    return new THREE.Color((c.r + (lum - c.r) * d) * dim, (c.g + (lum - c.g) * d) * dim, (c.b + (lum - c.b) * d) * dim)
+}
+function sleepGeometry(geo: THREE.BufferGeometry) {
+    const col = geo.getAttribute('color') as THREE.BufferAttribute | undefined
+    if (!col) return
+    const c = new THREE.Color()
+    for (let i = 0; i < col.count; i++) {
+        c.setRGB(col.getX(i), col.getY(i), col.getZ(i))
+        const s = sleepColor(c)
+        col.setXYZ(i, s.r, s.g, s.b)
+    }
+    col.needsUpdate = true
+}
+
+interface Kit {
+    S: MeshBuilder; G: MeshBuilder; Gl: MeshBuilder; H: HaloBuilder; F: FallBuilder; P: SplashBuilder
+    rand: () => number
+    live: boolean   // despierta y fusionada: aporta brillos, halos, cascadas y salpicaduras
+}
+
+export function createPropsResources(
+    theme: SceneTheme,
+    variant: BgVariant,
+    states: Record<SlotId, SlotState> = ALL_AWAKE,
+    isolate: SlotId[] = [],
+): PropsResources {
     const pal = getPropsPalette(theme, variant)
-    const rand = makeRandom(7321)
-    const S = new MeshBuilder(rand)   // proyectan sombra: pagoda y colina
-    const G = new MeshBuilder(rand)   // detalles bajos: reciben sombra
-    const Gl = new MeshBuilder(rand)  // brillos: shoji, cristales, brasas
+    const S = new MeshBuilder(makeRandom(11))   // proyectan sombra: pagoda y colina
+    const G = new MeshBuilder(makeRandom(12))   // detalles bajos: reciben sombra
+    const Gl = new MeshBuilder(makeRandom(13))  // brillos: shoji, cristales, brasas
+    const Sz = new MeshBuilder(makeRandom(14))  // piezas dormidas (se apagan los colores)
+    const Gz = new MeshBuilder(makeRandom(15))
     const W = new SurfaceBuilder()
     const F = new FallBuilder()
-    const H = new HaloBuilder(rand)
-    const P = new SplashBuilder(rand)
+    const H = new HaloBuilder(makeRandom(16))
+    const P = new SplashBuilder(makeRandom(17))
     const dead = theme.flora === 'dead'
 
+    // lo que no se ve (piezas dormidas o que van a caer) descarta brillos y agua animada acá
+    const junk = { Gl: new MeshBuilder(makeRandom(1)), H: new HaloBuilder(makeRandom(1)), F: new FallBuilder(), P: new SplashBuilder(makeRandom(1)) }
+    const iso = new Map<SlotId, { S: MeshBuilder; G: MeshBuilder }>()
+    const on = (id: SlotId) => states[id] !== 'hidden'
+    const kit = (id: SlotId): Kit => {
+        const rand = makeRandom(SLOT_SEEDS[id])
+        if (states[id] === 'awake' && isolate.includes(id)) {
+            const k = { S: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 50)), G: new MeshBuilder(makeRandom(SLOT_SEEDS[id] + 60)) }
+            iso.set(id, k)
+            return { ...junk, S: k.S, G: k.G, rand, live: false }
+        }
+        if (states[id] === 'asleep') return { ...junk, S: Sz, G: Gz, rand, live: false }
+        return { S, G, Gl, H, F, P, rand, live: true }
+    }
+
     // los halos de los farolitos van primero (se mueven cada cuadro)
-    const str = buildLanternString(G, pal, rand)
-    str.pivots.forEach((p, i) => {
-        const c = i % 2 ? new THREE.Color('#ffc870') : new THREE.Color('#ff5a32')
-        H.add(p.x, p.y - 0.26, p.z, c, pal.haloBoost * 0.95, 0.85)
-    })
+    let str: StringOut | null = null
+    let strLive = false
+    if (on('lantern_string')) {
+        const k = kit('lantern_string')
+        str = buildLanternString(k.G, pal, k.rand)
+        strLive = k.live
+        if (k.live) {
+            str.pivots.forEach((p, i) => {
+                const c = i % 2 ? new THREE.Color('#ffc870') : new THREE.Color('#ff5a32')
+                H.add(p.x, p.y - 0.26, p.z, c, pal.haloBoost * 0.95, 0.85)
+            })
+        }
+    }
 
     // el estanque va antes que el arroyo en la superficie (evita doble mezcla donde se tocan)
-    buildPond(G, W, pal, theme, rand)
-    buildPagoda(S, Gl, H, pal)
-    const hill = buildHill(S, W, pal, theme, rand)
-    const streamLen = buildStream(G, W, pal, rand)
-    buildBridge(G, pal)
-    buildPath(G, pal, rand)
-    const tsu = buildTsukubai(G, W, pal, rand)
-    buildHokora(G, Gl, H, pal, theme)
-    if (dead) buildDeadExtras(G, Gl, H, rand)
-    if (pal.night) buildMushrooms(G, Gl, H, pal, rand)
-    const under = buildUnderside(Gl, H, pal, rand)
+    const water = on('water') ? kit('water') : null
+    if (water) buildPond(water.G, W, pal, theme, water.rand)
+    if (on('pagoda')) {
+        const k = kit('pagoda')
+        buildPagoda(k.S, k.Gl, k.H, pal)
+    }
+    const hill = water ? buildHill(water.S, W, pal, theme, water.rand) : null
+    const streamLen = water ? buildStream(water.G, W, pal, water.rand) : 0
+    if (water) buildBridge(water.G, pal)
+    if (on('path')) {
+        const k = kit('path')
+        buildPath(k.G, pal, k.rand)
+    }
+    const tsuKit = on('tsukubai') ? kit('tsukubai') : null
+    const tsu = tsuKit ? buildTsukubai(tsuKit.G, W, pal, tsuKit.rand) : null
+    if (on('hokora')) {
+        const k = kit('hokora')
+        buildHokora(k.G, k.Gl, k.H, pal, theme)
+    }
+    if (dead) buildDeadExtras(G, Gl, H, makeRandom(501))
+    if (pal.night) buildMushrooms(G, Gl, H, pal, makeRandom(502))
+    const under = buildUnderside(Gl, H, pal, makeRandom(503))
 
     // ---- cascadas ----
-    F.add({
-        points: hill.fallPts, width: new THREE.Vector3(1, 0, 0),
-        hw: t => 0.13 + 0.12 * t, ht: t => 0.02 + 0.06 * t, fade: () => 1, radial: 10,
-    })
-    const o = STREAM_OUT
-    const lipR = new THREE.Vector3(STREAM_LIP.x, POND_WATER_Y - 0.066, STREAM_LIP.z)
-    const rimPts = ballistic(lipR, o, 1.0, 4.75, 28, [[lipR.x - o.x * 0.14, lipR.y + 0.002, lipR.z - o.z * 0.14]])
-    const wDir = new THREE.Vector3(o.z, 0, -o.x)
-    const ss = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b)
-    F.add({
-        points: rimPts, width: wDir, radial: 12,
-        hw: t => 0.22 + 0.58 * Math.pow(t, 1.2), ht: t => 0.035 + 0.36 * Math.pow(t, 1.1), fade: t => 1 - ss(0.5, 1, t),
-    })
-    F.add({
-        points: rimPts.slice(3), width: wDir, radial: 12,
-        hw: t => 0.34 + 0.95 * Math.pow(t, 1.1), ht: t => 0.09 + 0.6 * t, fade: t => 0.34 * ss(0.0, 0.2, t) * (1 - ss(0.4, 0.95, t)),
-    })
-    const trickle = ballistic(tsu.spout, tsu.dir, 0.3, tsu.spout.y - 0.26, 6)
-    F.add({ points: trickle, width: new THREE.Vector3(tsu.dir.z, 0, -tsu.dir.x), hw: () => 0.016, ht: () => 0.011, fade: () => 1, radial: 6 })
+    if (water && hill) {
+        const wr = water.rand
+        water.F.add({
+            points: hill.fallPts, width: new THREE.Vector3(1, 0, 0),
+            hw: t => 0.13 + 0.12 * t, ht: t => 0.02 + 0.06 * t, fade: () => 1, radial: 10,
+        })
+        const o = STREAM_OUT
+        const lipR = new THREE.Vector3(STREAM_LIP.x, POND_WATER_Y - 0.066, STREAM_LIP.z)
+        const rimPts = ballistic(lipR, o, 1.0, 4.75, 28, [[lipR.x - o.x * 0.14, lipR.y + 0.002, lipR.z - o.z * 0.14]])
+        const wDir = new THREE.Vector3(o.z, 0, -o.x)
+        const ss = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b)
+        water.F.add({
+            points: rimPts, width: wDir, radial: 12,
+            hw: t => 0.22 + 0.58 * Math.pow(t, 1.2), ht: t => 0.035 + 0.36 * Math.pow(t, 1.1), fade: t => 1 - ss(0.5, 1, t),
+        })
+        water.F.add({
+            points: rimPts.slice(3), width: wDir, radial: 12,
+            hw: t => 0.34 + 0.95 * Math.pow(t, 1.1), ht: t => 0.09 + 0.6 * t, fade: t => 0.34 * ss(0.0, 0.2, t) * (1 - ss(0.4, 0.95, t)),
+        })
 
-    // ---- salpicaduras, niebla, rocío ----
-    for (let i = 0; i < 26; i++) P.add(hill.land.x + (rand() - 0.5) * 0.16, POND_WATER_Y, hill.land.z + (rand() - 0.5) * 0.1, 0, 1)
-    for (let i = 0; i < 8; i++) P.add(hill.land.x + (rand() - 0.5) * 0.2, POND_WATER_Y + 0.05, hill.land.z, 1, 0.32)
-    for (let i = 0; i < 6; i++) P.add(tsu.land.x, 0.27, tsu.land.z, 0, 0.22)
-    for (let i = 0; i < 6; i++) P.add(lipR.x + wDir.x * (rand() - 0.5) * 0.3, lipR.y, lipR.z + wDir.z * (rand() - 0.5) * 0.3, 0, 0.45)
-    for (let i = 0; i < 34; i++) {
-        const p = rimPts[Math.floor(3 + rand() * (rimPts.length - 6))]
-        P.add(p.x + (rand() - 0.5) * 0.4, p.y, p.z + (rand() - 0.5) * 0.4, 2, 1)
+        // ---- salpicaduras, niebla, rocío ----
+        const WP = water.P
+        for (let i = 0; i < 26; i++) WP.add(hill.land.x + (wr() - 0.5) * 0.16, POND_WATER_Y, hill.land.z + (wr() - 0.5) * 0.1, 0, 1)
+        for (let i = 0; i < 8; i++) WP.add(hill.land.x + (wr() - 0.5) * 0.2, POND_WATER_Y + 0.05, hill.land.z, 1, 0.32)
+        for (let i = 0; i < 6; i++) WP.add(lipR.x + wDir.x * (wr() - 0.5) * 0.3, lipR.y, lipR.z + wDir.z * (wr() - 0.5) * 0.3, 0, 0.45)
+        for (let i = 0; i < 34; i++) {
+            const p = rimPts[Math.floor(3 + wr() * (rimPts.length - 6))]
+            WP.add(p.x + (wr() - 0.5) * 0.4, p.y, p.z + (wr() - 0.5) * 0.4, 2, 1)
+        }
+        const bottom = rimPts[rimPts.length - 1]
+        for (let i = 0; i < 30; i++) {
+            const k = rimPts[Math.floor(rimPts.length * (0.55 + wr() * 0.45)) - 1]
+            WP.add(k.x + (wr() - 0.5) * 1.1, k.y - wr() * 0.5, k.z + (wr() - 0.5) * 1.1, 1, 1.6 + wr() * 0.9)
+        }
+        for (let i = 0; i < 9; i++) WP.add(bottom.x + (wr() - 0.5) * 0.9, bottom.y - 0.2 - wr() * 0.5, bottom.z + (wr() - 0.5) * 0.9, 1, 2.6 + wr() * 0.6)
     }
-    const bottom = rimPts[rimPts.length - 1]
-    for (let i = 0; i < 30; i++) {
-        const k = rimPts[Math.floor(rimPts.length * (0.55 + rand() * 0.45)) - 1]
-        P.add(k.x + (rand() - 0.5) * 1.1, k.y - rand() * 0.5, k.z + (rand() - 0.5) * 1.1, 1, 1.6 + rand() * 0.9)
+    if (tsuKit && tsu) {
+        const trickle = ballistic(tsu.spout, tsu.dir, 0.3, tsu.spout.y - 0.26, 6)
+        tsuKit.F.add({ points: trickle, width: new THREE.Vector3(tsu.dir.z, 0, -tsu.dir.x), hw: () => 0.016, ht: () => 0.011, fade: () => 1, radial: 6 })
+        for (let i = 0; i < 6; i++) tsuKit.P.add(tsu.land.x, 0.27, tsu.land.z, 0, 0.22)
     }
-    for (let i = 0; i < 9; i++) P.add(bottom.x + (rand() - 0.5) * 0.9, bottom.y - 0.2 - rand() * 0.5, bottom.z + (rand() - 0.5) * 0.9, 1, 2.6 + rand() * 0.6)
 
-    // ---- instancias: pasto, flores, hojarasca ----
+    // ---- pasto (siempre), flores (pieza "flores") y hojarasca ----
+    const rand = makeRandom(601)
     const tuftM: THREE.Matrix4[] = [], tuftC: THREE.Color[] = []
     const placeTuft = (x: number, z: number, s: number) => {
         tuftM.push(makeMatrix([x, 0, z], [0, rand() * 6.28, 0], s))
@@ -824,7 +905,6 @@ export function createPropsResources(theme: SceneTheme, variant: BgVariant): Pro
             if (freeGround(x2, z2, 0.02)) placeTuft(x2, z2, 0.75 + rand() * 0.65)
         }
     }
-    // pegados a la base de las cosas (las "asientan" en el pasto)
     const hugs = [
         { x: POND_SPOT.x, z: POND_SPOT.z, r: 1.04, n: 16 }, { x: HILL_SPOT.x, z: HILL_SPOT.z, r: 1.3, n: 14 },
         { x: PAGODA_SPOT.x, z: PAGODA_SPOT.z, r: 1.38, n: 14 }, { x: LANTERN_STRING.a.x, z: LANTERN_STRING.a.z, r: 0.26, n: 4 },
@@ -845,37 +925,44 @@ export function createPropsResources(theme: SceneTheme, variant: BgVariant): Pro
     }
 
     const flowerM: THREE.Matrix4[] = [], flowerC: THREE.Color[] = []
-    if (pal.flowers.length) {
+    if (pal.flowers.length && on('flowers')) {
+        const fr = makeRandom(SLOT_SEEDS.flowers)
+        const asleep = states.flowers === 'asleep'
         guard = 0
         while (flowerM.length < 95 && guard++ < 2000) {
-            const a = rand() * Math.PI * 2, d = 1.2 + Math.sqrt(rand()) * (ISLAND_RADIUS - 1.6)
+            const a = fr() * Math.PI * 2, d = 1.2 + Math.sqrt(fr()) * (ISLAND_RADIUS - 1.6)
             const x = Math.sin(a) * d, z = Math.cos(a) * d
             if (!freeGround(x, z, 0.1)) continue
-            const col = pal.flowers[Math.floor(rand() * pal.flowers.length)]
-            const n = 3 + Math.floor(rand() * 5)
+            const col = pal.flowers[Math.floor(fr() * pal.flowers.length)]
+            const n = 3 + Math.floor(fr() * 5)
             for (let k = 0; k < n; k++) {
-                const x2 = x + (rand() - 0.5) * 0.5, z2 = z + (rand() - 0.5) * 0.5
+                const x2 = x + (fr() - 0.5) * 0.5, z2 = z + (fr() - 0.5) * 0.5
                 if (!freeGround(x2, z2, 0.02)) continue
-                flowerM.push(makeMatrix([x2, 0, z2], [0, rand() * 6.28, 0], 1.05 + rand() * 0.6))
-                flowerC.push(tint(col, (rand() - 0.5) * 0.08))
+                // dormidas: más chicas y sin color (pimpollos cerrados)
+                flowerM.push(makeMatrix([x2, 0, z2], [0, fr() * 6.28, 0], (1.05 + fr() * 0.6) * (asleep ? 0.6 : 1)))
+                const c = tint(col, (fr() - 0.5) * 0.08)
+                flowerC.push(asleep ? sleepColor(c) : c)
             }
         }
     }
 
     const litterM: THREE.Matrix4[] = [], litterC: THREE.Color[] = []
     if (pal.litter) {
+        const lr = makeRandom(603)
         guard = 0
         while (litterM.length < 120 && guard++ < 2000) {
-            const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * (ISLAND_RADIUS - 0.35)
+            const a = lr() * Math.PI * 2, d = Math.sqrt(lr()) * (ISLAND_RADIUS - 0.35)
             const x = Math.sin(a) * d, z = Math.cos(a) * d
             if (!freeGround(x, z, -0.05)) continue
-            litterM.push(makeMatrix([x, 0.012 + rand() * 0.006, z], [(rand() - 0.5) * 0.3, rand() * 6.28, (rand() - 0.5) * 0.3], 0.7 + rand() * 0.6))
-            litterC.push(tint(pal.litter, (rand() - 0.5) * 0.1))
+            litterM.push(makeMatrix([x, 0.012 + lr() * 0.006, z], [(lr() - 0.5) * 0.3, lr() * 6.28, (lr() - 0.5) * 0.3], 0.7 + lr() * 0.6))
+            litterC.push(tint(pal.litter, (lr() - 0.5) * 0.1))
         }
-        for (let i = 0; i < 12; i++) {
-            const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.72
-            litterM.push(makeMatrix([POND_SPOT.x + Math.sin(a) * r, POND_WATER_Y + 0.004, POND_SPOT.z + Math.cos(a) * r], [0, rand() * 6.28, 0], 0.8 + rand() * 0.4))
-            litterC.push(tint(pal.litter, (rand() - 0.5) * 0.1))
+        if (water) {
+            for (let i = 0; i < 12; i++) {
+                const a = lr() * Math.PI * 2, r = Math.sqrt(lr()) * 0.72
+                litterM.push(makeMatrix([POND_SPOT.x + Math.sin(a) * r, POND_WATER_Y + 0.004, POND_SPOT.z + Math.cos(a) * r], [0, lr() * 6.28, 0], 0.8 + lr() * 0.4))
+                litterC.push(tint(pal.litter, (lr() - 0.5) * 0.1))
+            }
         }
     }
 
@@ -886,53 +973,76 @@ export function createPropsResources(theme: SceneTheme, variant: BgVariant): Pro
     root.name = 'island-props'
 
     const solidMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }))
-    const shadowGeo = S.build()
-    if (shadowGeo) {
-        const m = new THREE.Mesh(keep(shadowGeo), solidMat)
-        m.castShadow = true
+    const addSolid = (parent: THREE.Object3D, geo: THREE.BufferGeometry | null, cast: boolean, sleep = false) => {
+        if (!geo) return
+        if (sleep) sleepGeometry(geo)
+        const m = new THREE.Mesh(keep(geo), solidMat)
+        m.castShadow = cast
         m.receiveShadow = true
-        root.add(m)
+        parent.add(m)
     }
-    const groundGeo = G.build()
-    if (groundGeo) {
-        const m = new THREE.Mesh(keep(groundGeo), solidMat)
-        m.receiveShadow = true
-        root.add(m)
-    }
+    addSolid(root, S.build(), true)
+    addSolid(root, G.build(), false)
+    addSolid(root, Sz.build(), true, true)
+    addSolid(root, Gz.build(), false, true)
+
+    // piezas aisladas: grupo propio para la animación de caída (no van en root)
+    const slotGroups: Partial<Record<SlotId, THREE.Group>> = {}
+    iso.forEach((k, id) => {
+        const g = new THREE.Group()
+        g.name = 'slot-' + id
+        addSolid(g, k.S.build(), true)
+        addSolid(g, k.G.build(), false)
+        slotGroups[id] = g
+    })
+
     const glowGeo = Gl.build()
     const glowMesh = glowGeo ? new THREE.Mesh(keep(glowGeo), keep(makeGlowMaterial(pal.glow))) : null
 
-    const surface = new THREE.Mesh(keep(W.build()), keep(makeSurfaceMaterial(pal, hill.land, tsu.land, streamLen)))
-    root.add(surface)
-    const falls = new THREE.Mesh(keep(F.build()), keep(makeFallMaterial(pal)))
-    falls.renderOrder = 1
-    root.add(falls)
-    const splash = new THREE.Points(keep(P.build()), keep(makeSplashMaterial(pal)))
-    splash.frustumCulled = false
-    splash.renderOrder = 2
-    root.add(splash)
+    if (water || tsu) {
+        const far = { x: 99, z: 99 }
+        const surface = new THREE.Mesh(keep(W.build()), keep(makeSurfaceMaterial(pal, hill?.land ?? far, tsu?.land ?? far, streamLen)))
+        root.add(surface)
+    }
+    if ((water?.live && hill) || tsuKit?.live) {
+        const falls = new THREE.Mesh(keep(F.build()), keep(makeFallMaterial(pal)))
+        falls.renderOrder = 1
+        root.add(falls)
+        const splash = new THREE.Points(keep(P.build()), keep(makeSplashMaterial(pal)))
+        splash.frustumCulled = false
+        splash.renderOrder = 2
+        root.add(splash)
+    }
 
-    const koi = new THREE.Mesh(
-        keep(makeKoiGeometry(rand, [[0.42, 0.3, 0.0, 0.085], [0.52, -0.24, 2.1, 0.072], [0.26, 0.4, 4.0, 0.094]])),
-        keep(makeKoiMaterial()),
-    )
-    koi.position.set(POND_SPOT.x, 0, POND_SPOT.z)
-    root.add(koi)
+    if (water?.live) {
+        const koi = new THREE.Mesh(
+            keep(makeKoiGeometry(makeRandom(604), [[0.42, 0.3, 0.0, 0.085], [0.52, -0.24, 2.1, 0.072], [0.26, 0.4, 4.0, 0.094]])),
+            keep(makeKoiMaterial()),
+        )
+        koi.position.set(POND_SPOT.x, 0, POND_SPOT.z)
+        root.add(koi)
+    }
 
-    const lanternMat = keep(makeGlowMaterial(pal.lanternGlow, 0.6))
-    lanternMat.flatShading = false
-    const lanterns = keep(instanced(keep(lanternGeometry(rand)), lanternMat, str.pivots.map(p => makeMatrix([p.x, p.y, p.z], [0, str.yaw, 0])),
-        str.pivots.map((_, i) => (i % 2 ? pal.lanternWhite : pal.lanternRed))))
+    let lanterns: THREE.InstancedMesh | null = null
+    if (str) {
+        const lanternMat = keep(makeGlowMaterial(pal.lanternGlow, 0.6))
+        lanternMat.flatShading = false
+        const lr = makeRandom(SLOT_SEEDS.lantern_string + 1)
+        const colors = str.pivots.map((_, i) => (i % 2 ? pal.lanternWhite : pal.lanternRed))
+        lanterns = keep(instanced(keep(lanternGeometry(lr)), lanternMat, str.pivots.map(p => makeMatrix([p.x, p.y, p.z], [0, str!.yaw, 0])),
+            strLive ? colors : colors.map(c => sleepColor(new THREE.Color(c)))))
+    }
 
     const swayMat = keep(makeSwayMaterial('grass', 0.32))
-    if (tuftM.length) root.add(keep(instanced(keep(tuftGeometry(rand)), swayMat, tuftM, tuftC)))
-    if (flowerM.length) root.add(keep(instanced(keep(flowerGeometry(rand)), swayMat, flowerM, flowerC)))
+    const sr = makeRandom(605)
+    if (tuftM.length) root.add(keep(instanced(keep(tuftGeometry(sr)), swayMat, tuftM, tuftC)))
+    if (flowerM.length) root.add(keep(instanced(keep(flowerGeometry(sr)), swayMat, flowerM, flowerC)))
     if (litterM.length) {
         const litterMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }))
         root.add(keep(instanced(keep(litterGeometry()), litterMat, litterM, litterC)))
     }
     if (under.roots.length) {
-        root.add(keep(instanced(keep(rootGeometry(rand)), keep(makeSwayMaterial('root', 0.14)), under.roots, under.rootColors)))
+        root.add(keep(instanced(keep(rootGeometry(sr)), keep(makeSwayMaterial('root', 0.14)), under.roots, under.rootColors)))
     }
 
     const halos = new THREE.Points(keep(H.build()), keep(makeHaloMaterial()))
@@ -944,10 +1054,12 @@ export function createPropsResources(theme: SceneTheme, variant: BgVariant): Pro
         glowMesh,
         lanterns,
         halos,
-        pivots: str.pivots,
-        lanternYaw: str.yaw,
+        pivots: str?.pivots ?? [],
+        lanternYaw: str?.yaw ?? 0,
+        lanternHalos: strLive,
         glowBase: pal.glow,
-        lanternBase: pal.lanternGlow,
+        lanternBase: strLive ? pal.lanternGlow : 0,
+        slotGroups,
         dispose: () => { for (const d of disposables) d.dispose() },
     }
 }

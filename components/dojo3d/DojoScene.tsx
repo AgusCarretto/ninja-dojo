@@ -199,7 +199,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             <Landscape variant={variant} theme={theme} />
             <Floating>
                 <Island key={variant} theme={theme} states={states} />
-                <IslandProps variant={variant} theme={theme} />
+                <IslandProps variant={variant} theme={theme} states={states} />
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
                     <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />
                 </group>
