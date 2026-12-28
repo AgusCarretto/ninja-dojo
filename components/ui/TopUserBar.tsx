@@ -43,7 +43,7 @@ export default function TopUserBar({ profile }: TopUserBarProps) {
 
     return (
         <>
-            <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-white/5">
+            <header data-app-chrome className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-white/5">
                 <div className="px-6 py-4 flex justify-between items-center">
                     {/* Lado Izquierdo: Info Usuario (Clickable) */}
                     <button

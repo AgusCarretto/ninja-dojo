@@ -29,3 +29,8 @@
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Modo decorar: las barras de la app se esconden para no tapar el editor */
+html[data-decorating] [data-app-chrome] {
+  display: none;
+}

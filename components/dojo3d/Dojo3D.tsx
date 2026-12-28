@@ -120,12 +120,18 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
         return () => { io.disconnect(); document.removeEventListener('visibilitychange', onVis) }
     }, [])
 
-    // Decorando: pantalla completa, sin scroll de la página
+    // Decorando: pantalla completa, sin scroll de la página y sin las barras de la app
+    // (quedan en otra capa y tapaban el botón Listo y el panel de abajo)
     useEffect(() => {
         if (!editing) return
+        const root = document.documentElement
         const prev = document.body.style.overflow
         document.body.style.overflow = 'hidden'
-        return () => { document.body.style.overflow = prev }
+        root.dataset.decorating = '1'
+        return () => {
+            document.body.style.overflow = prev
+            delete root.dataset.decorating
+        }
     }, [editing])
 
     const storedCount = decor ? decor.filter(i => !i.placed).length : 0
@@ -162,7 +168,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     return (
         <div ref={wrapper} className={`relative w-full h-full overflow-hidden bg-zinc-950 ${className}`}>
             {support === 'webgl' && (
-                <div className={`${editing ? 'fixed inset-0 z-[70] bg-zinc-950' : 'absolute inset-0'} transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
+                <div className={`${editing ? 'fixed inset-x-0 top-0 h-[100dvh] z-[70] bg-zinc-950' : 'absolute inset-0'} transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
                     <DojoScene
                         streak={streak}
                         backgroundId={backgroundId}

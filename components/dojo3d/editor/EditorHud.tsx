@@ -100,43 +100,46 @@ export default function EditorHud({ items, editor, onExit }: Props) {
 
     return (
         <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between">
-            {/* barra superior */}
-            <div className="pointer-events-auto bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 pt-[max(env(safe-area-inset-top),14px)] pb-6">
+            {/* barra superior: solo el título y una salida grande, siempre a la vista */}
+            <div className="pointer-events-auto bg-gradient-to-b from-black/75 via-black/40 to-transparent px-4 pt-[max(env(safe-area-inset-top),12px)] pb-5">
                 <div className="flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-400/90">Modo decorar</p>
-                        <h2 className="text-lg font-black text-white leading-tight flex items-center gap-2">Tu isla <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-2 py-0.5">{placedCount}</span></h2>
+                        <h2 className="text-lg font-black text-white leading-tight flex items-center gap-2 whitespace-nowrap">Tu isla <span className="text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-400/30 rounded-full px-2 py-0.5">{placedCount}</span></h2>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => { cameraStore.focusHome(); sfx.tick() }}
-                            aria-label="Volver al fogón"
-                            className="h-10 w-10 rounded-full bg-white/10 border border-amber-300/40 backdrop-blur-md flex items-center justify-center text-amber-300 active:scale-90 transition-transform"
-                        >
-                            <Flame size={18} />
-                        </button>
-                        <button
-                            onClick={() => { editorStore.nudgeCamera(-0.6); sfx.tick() }}
-                            aria-label="Girar cámara a la izquierda"
-                            className="h-10 w-10 rounded-full bg-white/10 border border-white/15 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
-                        >
-                            <RotateCcw size={18} />
-                        </button>
-                        <button
-                            onClick={() => { editorStore.nudgeCamera(0.6); sfx.tick() }}
-                            aria-label="Girar cámara a la derecha"
-                            className="h-10 w-10 rounded-full bg-white/10 border border-white/15 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform"
-                        >
-                            <RotateCw size={18} />
-                        </button>
-                        <button
-                            onClick={exit}
-                            className="h-10 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 text-black font-black text-sm uppercase tracking-wider shadow-[0_0_20px_rgba(245,158,11,0.45)] active:scale-95 transition-transform flex items-center gap-1.5"
-                        >
-                            <Check size={16} strokeWidth={3} /> Listo
-                        </button>
-                    </div>
+                    <button
+                        onClick={exit}
+                        aria-label="Terminar de decorar"
+                        className="shrink-0 h-12 pl-4 pr-5 rounded-full bg-gradient-to-b from-amber-300 to-orange-500 text-black font-black text-base uppercase tracking-wider ring-2 ring-white/70 shadow-[0_0_24px_rgba(245,158,11,0.6)] active:scale-95 transition-transform flex items-center gap-2"
+                    >
+                        <Check size={20} strokeWidth={3.5} /> Listo
+                    </button>
                 </div>
+            </div>
+
+            {/* cámara: columna a la derecha, debajo de Listo */}
+            <div className="pointer-events-auto absolute right-3 top-[calc(max(env(safe-area-inset-top),12px)+64px)] flex flex-col gap-2.5">
+                <button
+                    onClick={() => { cameraStore.focusHome(); sfx.tick() }}
+                    aria-label="Volver al fogón"
+                    className="h-11 w-11 rounded-full bg-black/45 border backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform shadow-lg border-amber-300/50 text-amber-300"
+                >
+                    <Flame size={19} />
+                </button>
+                <button
+                    onClick={() => { editorStore.nudgeCamera(-0.6); sfx.tick() }}
+                    aria-label="Girar cámara a la izquierda"
+                    className="h-11 w-11 rounded-full bg-black/45 border backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform shadow-lg border-white/20 text-white"
+                >
+                    <RotateCcw size={19} />
+                </button>
+                <button
+                    onClick={() => { editorStore.nudgeCamera(0.6); sfx.tick() }}
+                    aria-label="Girar cámara a la derecha"
+                    className="h-11 w-11 rounded-full bg-black/45 border backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform shadow-lg border-white/20 text-white"
+                >
+                    <RotateCw size={19} />
+                </button>
             </div>
 
             {/* panel inferior */}
