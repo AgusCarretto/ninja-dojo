@@ -18,6 +18,8 @@ test('isPetId reconoce solo mascotas', () => {
     assert.ok(isPetId('pet_fox'))
     assert.equal(isPetId('bg_forest'), false)
     assert.equal(isPetId(undefined), false)
+    // lo que llega del perfil de otro no puede colarse por las claves del prototipo
+    for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) assert.equal(isPetId(k), false, k)
     assert.equal(PET_BY_ID.pet_tanuki.name, 'Tanuki')
 })
 
@@ -26,4 +28,14 @@ test('la migración las pone en la tienda como cosméticos del espacio "pet", co
         assert.match(sql, new RegExp(`\\('${p.id}', '${p.name}', ${p.price}, ${p.requiredLevel}, 'cosmetic', 'pet', NULL\\)`), p.id)
     }
     assert.match(sql, /ON CONFLICT \(id\) DO UPDATE SET/)
+})
+
+test('la migración no deja llevar una mascota que no compraste (ni editando el perfil a mano)', () => {
+    // equipped se puede actualizar directo desde el cliente (GRANT UPDATE (equipped)):
+    // un trigger valida que la mascota esté en purchased_items
+    assert.match(sql, /CREATE OR REPLACE FUNCTION public\.guard_equipped_pet\(\)/)
+    assert.match(sql, /NEW\.equipped ->> 'pet'/)
+    assert.match(sql, /= ANY\(COALESCE\(NEW\.purchased_items/)
+    assert.match(sql, /BEFORE UPDATE OF equipped ON public\.profiles/)
+    assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.guard_equipped_pet\(\) FROM PUBLIC, anon, authenticated/)
 })

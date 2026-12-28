@@ -15,3 +15,31 @@ ON CONFLICT (id) DO UPDATE SET
     category = EXCLUDED.category,
     slot = EXCLUDED.slot,
     season = EXCLUDED.season;
+
+-- Llevar una mascota exige haberla comprado. equip_item ya lo valida, pero el cliente
+-- también puede escribir equipped directo (GRANT UPDATE (equipped) a authenticated):
+-- sin esto, cualquiera se pondría el Tanuki de 3000 sin pagarlo. purchased_items no es
+-- editable por el cliente, así que es la fuente de verdad. Sacar la mascota (NULL) se puede.
+CREATE OR REPLACE FUNCTION public.guard_equipped_pet()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $function$
+DECLARE
+    v_pet text := NEW.equipped ->> 'pet';
+BEGIN
+    IF v_pet IS NOT NULL
+       AND v_pet IS DISTINCT FROM (OLD.equipped ->> 'pet')
+       AND NOT (v_pet = ANY(COALESCE(NEW.purchased_items, '{}'::text[]))) THEN
+        RAISE EXCEPTION 'No posees esa mascota';
+    END IF;
+    RETURN NEW;
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.guard_equipped_pet() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS guard_equipped_pet ON public.profiles;
+CREATE TRIGGER guard_equipped_pet
+    BEFORE UPDATE OF equipped ON public.profiles
+    FOR EACH ROW EXECUTE FUNCTION public.guard_equipped_pet();

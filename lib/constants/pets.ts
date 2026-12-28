@@ -24,5 +24,5 @@ export const PETS: PetDef[] = [
 export const PET_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map(p => [p.id, p]))
 
 export function isPetId(id: string | null | undefined): id is PetId {
-    return !!id && id in PET_BY_ID
+    return !!id && Object.hasOwn(PET_BY_ID, id)
 }

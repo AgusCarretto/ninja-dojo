@@ -23,6 +23,7 @@ import type { PetDef } from '@/lib/constants/pets'
 import { celebrate } from '@/lib/celebrate'
 import { sfx } from '@/lib/sfx'
 import { PawPrint } from 'lucide-react'
+import { adoptPet } from '@/lib/pet-adopt'
 
 type Category = 'isla' | 'mascotas' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
 
@@ -92,7 +93,8 @@ export default function ShopPage() {
             }
             setIsland({ counts, stored })
         }
-        setProfile(data)
+        // si se cortó la red al recargar, se queda lo que ya se veía (no la tienda entera en error)
+        setProfile(p => data ?? p)
         setLoading(false)
     }, [supabase])
 
@@ -181,23 +183,31 @@ export default function ShopPage() {
         if (!profile) return false
         setPetBusy(pet.id)
         try {
-            const { data, error } = await supabase.rpc('buy_item', { item_id: pet.id })
-            if (error) throw error
-            const result = (data ?? {}) as BuyItemResponse
-            setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - pet.price, purchased_items: [...(p.purchased_items ?? []), pet.id] } : p)
-            await equipPet(pet)
+            const r = await adoptPet(async () => {
+                const { data, error } = await supabase.rpc('buy_item', { item_id: pet.id })
+                if (error) throw error
+                const result = (data ?? {}) as BuyItemResponse
+                setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - pet.price, purchased_items: [...(p.purchased_items ?? []), pet.id] } : p)
+                return result
+            }, () => equipPet(pet))
+            if (r.status === 'failed') {
+                sfx.deny()
+                toast.error(errorMessage(r.error, 'El mercader rechazó la transacción.'))
+                void fetchProfile()
+                return false
+            }
             sfx.coin()
             sfx.chime()
-            toast.success(`¡${pet.name} ya te acompaña!`, { description: 'Lo vas a ver siguiendo a tu ninja por la isla.', icon: pet.icon })
-            const unlocked = result.achievements
+            if (r.status === 'equipped') {
+                toast.success(`¡${pet.name} ya te acompaña!`, { description: 'Lo vas a ver siguiendo a tu ninja por la isla.', icon: pet.icon })
+            } else {
+                // la compra salió; lo que no salió fue llevarla: ya es tuya
+                toast.success(`¡Adoptaste a ${pet.name}!`, { description: 'Tocá «Llevar conmigo» para que te acompañe en la isla.', icon: pet.icon })
+            }
+            const unlocked = r.bought.achievements
             if (unlocked?.length) setTimeout(() => celebrate.achievements(unlocked), 900)
             void fetchProfile()
             return true
-        } catch (error) {
-            sfx.deny()
-            toast.error(errorMessage(error, 'El mercader rechazó la transacción.'))
-            void fetchProfile()
-            return false
         } finally {
             setPetBusy(null)
         }
