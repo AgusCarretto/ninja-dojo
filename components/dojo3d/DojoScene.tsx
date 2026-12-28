@@ -8,6 +8,9 @@ import { getFlameIntensity, getFlamePalette, getTheme } from './theme'
 import Sky from './Sky'
 import Island, { DECK_TOP } from './Island'
 import Particles from './Particles'
+import Fireworks from './Fireworks'
+import { seasonFx, seasonTheme } from './season-fx'
+import { activeEvents, type EventId } from '@/lib/events/seasons'
 import IslandProps from './IslandProps'
 import Landscape from './Landscape'
 import Fire3D from './Fire3D'
@@ -54,6 +57,7 @@ export interface DojoSceneProps {
     onZoneSeen?: (level: number) => void  // terminó (o se saltó) la escena de una zona
     holdCelebrations?: boolean  // hay otro festejo en pantalla (modal de nivel): esperar
     phase?: DayPhase            // fuerza la fase del día (demo); sin dato: la hora del celu
+    events?: EventId[]          // eventos de temporada (demo); sin dato: los de hoy
 }
 
 const hourNow = () => {
@@ -350,7 +354,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events }: DojoSceneProps) {
     // día y noche: la hora del celu (se revisa cada minuto) salvo que la demo fuerce una fase
     const [clockPhase, setClockPhase] = useState<DayPhase>(() => dayPhase(hourNow()))
     useEffect(() => {
@@ -359,7 +363,10 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
     }, [])
     const ph = phase ?? clockPhase
     const { theme: baseTheme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
-    const theme = useMemo(() => themeForPhase(baseTheme, variant, ph), [baseTheme, variant, ph])
+    const [todayEvents] = useState<EventId[]>(() => activeEvents(new Date()))
+    const ev = events ?? todayEvents
+    const fx = useMemo(() => seasonFx(ev), [ev])
+    const theme = useMemo(() => seasonTheme(themeForPhase(baseTheme, variant, ph), ev), [baseTheme, variant, ph, ev])
     const grade = useMemo(() => landscapeGrade(variant, ph), [variant, ph])
     const night = theme.stars > 0
     // por clave: un router.refresh() trae un objeto nuevo con el mismo progreso y no debe rearmar la isla
@@ -438,7 +445,9 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>
             </NightContext.Provider>
-            <Particles theme={theme} />
+            <Particles theme={theme} fx={fx} phase={ph} />
+            {/* de día se ven menos: más tenues */}
+            {fx.fireworks && <Fireworks strength={night || ph === 'dusk' || theme.celestial !== 'sun' ? 1 : 0.5} />}
         </Canvas>
     )
 }

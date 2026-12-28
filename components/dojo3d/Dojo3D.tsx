@@ -19,6 +19,8 @@ import { zoneById, zoneLockLabel, type ZoneId } from '@/lib/island/zones'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
 import { revealStore } from './zones/reveal-store'
 import type { DayPhase } from './day-cycle'
+import EventBanner from './EventBanner'
+import { activeEvents, type EventId } from '@/lib/events/seasons'
 
 export type { IslandEditorCallbacks }
 
@@ -101,9 +103,13 @@ export interface Dojo3DProps {
     holdCelebrations?: boolean           // otro festejo en pantalla: las escenas esperan
     phase?: DayPhase                     // fuerza la fase del día (demo)
     postcard?: PostcardInfo              // dojo propio: botón para sacar la postal
+    events?: EventId[]                   // fuerza los eventos de temporada (demo)
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard, events }: Dojo3DProps) {
+    // eventos de hoy (hora UTC−3); cambian a medianoche, alcanza con mirarlos al entrar
+    const [today] = useState(() => { const now = new Date(); return { now, events: activeEvents(now) } })
+    const shownEvents = events ?? today.events
     const reveal = useSyncExternalStore(revealStore.subscribe, revealStore.getSnapshot, revealStore.getServerSnapshot)
     const bannerZone = reveal.banner ? zoneById(reveal.banner) : null
     const [editing, setEditing] = useState(!!editor && startEditing)
@@ -222,6 +228,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         onZoneSeen={onZoneSeen}
                         holdCelebrations={holdCelebrations}
                         phase={phase}
+                        events={shownEvents}
                     />
                     {editing && editor && (
                         <EditorHud
@@ -274,6 +281,10 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         <span className="text-2xl font-black text-white leading-tight">{bannerZone.name}</span>
                     </div>
                 </div>
+            )}
+
+            {support === 'webgl' && (
+                <EventBanner key={shownEvents.join(',')} events={shownEvents} now={today.now} show={ready && !editing && !reveal.running && !lockMsg} />
             )}
 
             {lockMsg && !editing && (

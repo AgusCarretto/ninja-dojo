@@ -27,6 +27,20 @@
   100% { transform: scale(1); }
 }
 
+/* Cartel del evento de temporada en el dojo: entra, se queda unos segundos y se va */
+@keyframes eventBanner {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.9); }
+  8% { opacity: 1; transform: translateY(0) scale(1.04); }
+  12% { transform: scale(1); }
+  88% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+/* sin movimiento: solo aparece y se apaga */
+@keyframes eventBannerFade {
+  0%, 90% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
