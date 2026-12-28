@@ -109,9 +109,10 @@ export interface Dojo3DProps {
     events?: EventId[]                   // fuerza los eventos de temporada (demo)
     gift?: PendingGift | null            // regalo de un aliado sin abrir (cae una caja)
     onGiftOpened?: (id: string) => void  // se abrió la caja de ese regalo
+    pet?: string                         // mascota equipada (equipped.pet)
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard, events, gift = null, onGiftOpened }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard, events, gift = null, onGiftOpened, pet }: Dojo3DProps) {
     // eventos de hoy (hora UTC−3); cambian a medianoche, alcanza con mirarlos al entrar
     const [today] = useState(() => { const now = new Date(); return { now, events: activeEvents(now) } })
     const shownEvents = events ?? today.events
@@ -252,6 +253,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         giftKey={giftDropping ? gift.id : null}
                         onGiftOpen={handleGiftOpen}
                         onGiftLand={handleGiftLand}
+                        petId={pet}
                     />
                     {editing && editor && (
                         <EditorHud

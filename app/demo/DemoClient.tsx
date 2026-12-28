@@ -8,6 +8,7 @@ import { Flame, Sparkles, Mountain, Swords } from 'lucide-react'
 import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import type { IslandItem } from '@/lib/constants/decor'
 import { openedItems, pendingGifts } from '@/lib/gifts'
+import { PETS, type PetId } from '@/lib/constants/pets'
 import type { IslandProgress } from '@/lib/island/progress'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
@@ -85,6 +86,7 @@ export default function DemoClient() {
 
     // En la demo la isla se guarda solo en memoria
     const [decor, setDecor] = useState<IslandItem[]>(DEMO_DECOR)
+    const [pet, setPet] = useState<PetId | undefined>('pet_shiba')
     const editor: IslandEditorCallbacks = useMemo(() => ({
         onPlace: (id, x, z, rot) => setDecor(list => list.map(i => (i.id === id ? { ...i, x, z, rot, placed: true } : i))),
         onStore: (id) => setDecor(list => list.map(i => (i.id === id ? { ...i, placed: false } : i))),
@@ -124,7 +126,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={shownDecor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} phase={phase} events={forcedEvents} postcard={{ username: 'ninja_demo', level }} gift={gifts[0] ?? null} onGiftOpened={openGift} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={shownDecor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} phase={phase} events={forcedEvents} postcard={{ username: 'ninja_demo', level }} gift={gifts[0] ?? null} onGiftOpened={openGift} pet={pet} />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>
@@ -207,6 +209,21 @@ export default function DemoClient() {
                         {DAY_PHASES.map(p => (
                             <Chip key={p} active={phase === p} onClick={() => setPhase(p)}>
                                 <span className="mr-1">{PHASE_EMOJI[p]}</span>{PHASE_LABEL[p]}
+                            </Chip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/50">Mascota</h2>
+                        <span className="text-[11px] font-bold text-white/40">Sigue al ninja</span>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+                        <Chip active={!pet} onClick={() => setPet(undefined)}>Sin mascota</Chip>
+                        {PETS.map(p => (
+                            <Chip key={p.id} active={pet === p.id} onClick={() => setPet(p.id)}>
+                                <span className="mr-1">{p.icon}</span>{p.name}
                             </Chip>
                         ))}
                     </div>

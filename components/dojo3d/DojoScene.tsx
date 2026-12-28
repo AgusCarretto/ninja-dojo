@@ -16,6 +16,9 @@ import Landscape from './Landscape'
 import Fire3D from './Fire3D'
 import Ninja from './Ninja'
 import GiftBox from './GiftBox'
+import PetModel from './pets/PetModel'
+import { createPet, stepPet, type PetState } from '@/lib/island/pet-follow'
+import { isPetId, type PetId } from '@/lib/constants/pets'
 import IslandDecor from './IslandDecor'
 import SlotMarkers from './SlotMarkers'
 import { SlotDropDirector } from './SlotDrop'
@@ -62,6 +65,7 @@ export interface DojoSceneProps {
     giftKey?: string | null     // regalo de un aliado esperando: cae una caja para abrir
     onGiftOpen?: () => void     // se abrió la caja (terminó la animación)
     onGiftLand?: () => void     // la caja ya está en el pasto (recién ahí se avisa)
+    petId?: string | null       // mascota equipada (sigue al ninja)
 }
 
 const hourNow = () => {
@@ -253,7 +257,8 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
 }
 
 // El ninja pasea: el cerebro decide en cada cuadro y Ninja dibuja la postura
-function NinjaWalker({ awake, level, decor, editing, night, headbandColor, onTap }: {
+function NinjaWalker({ onBrain, awake, level, decor, editing, night, headbandColor, onTap }: {
+    onBrain?: (b: Brain) => void   // la mascota lee al mismo cerebro
     awake: boolean; level: number; decor: IslandItem[]; editing: boolean; night: boolean
     headbandColor: string; onTap?: () => void
 }) {
@@ -267,6 +272,7 @@ function NinjaWalker({ awake, level, decor, editing, night, headbandColor, onTap
             brain.current = createBrain(Math.floor(Math.random() * 1e9))
             // en desarrollo: el cerebro a mano desde la consola
             if (process.env.NODE_ENV !== 'production') (window as unknown as { __ninja?: Brain }).__ninja = brain.current
+            onBrain?.(brain.current)
         }
         stepBrain(brain.current, ctx.current, delta)
     })
@@ -288,6 +294,26 @@ function NinjaWalker({ awake, level, decor, editing, night, headbandColor, onTap
             gait={brain}
         />
     )
+}
+
+// La mascota: camina sobre el rastro del ninja (lib/island/pet-follow.ts)
+function PetWalker({ id, brain, awake, night, level }: {
+    id: PetId; brain: React.RefObject<Brain | null>; awake: boolean; night: boolean; level: number
+}) {
+    const pet = useRef<PetState | null>(null)
+    const ctx = useRef({ awake, night, level })
+    useEffect(() => { ctx.current = { awake, night, level } }, [awake, night, level])
+    useFrame((_, delta) => {
+        const b = brain.current
+        if (!b) return
+        if (!pet.current) {
+            pet.current = createPet()
+            // en desarrollo: la mascota a mano desde la consola
+            if (process.env.NODE_ENV !== 'production') (window as unknown as { __pet?: PetState }).__pet = pet.current
+        }
+        stepPet(pet.current, { x: b.x, z: b.z, y: b.y, sitting: b.mode === 'sit' || b.mode === 'settle' }, ctx.current, Math.min(delta, 0.1))
+    })
+    return <PetModel id={id} pet={pet} onTap={() => {}} />
 }
 
 // Foto de postal: en un cuadro pinta la isla con la cámara de postal a 1080×1920,
@@ -358,7 +384,9 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events, giftKey = null, onGiftOpen, onGiftLand }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events, giftKey = null, onGiftOpen, onGiftLand, petId = null }: DojoSceneProps) {
+    const ninjaBrain = useRef<Brain | null>(null)
+    const onNinjaBrain = useCallback((b: Brain) => { ninjaBrain.current = b }, [])
     // día y noche: la hora del celu (se revisa cada minuto) salvo que la demo fuerce una fase
     const [clockPhase, setClockPhase] = useState<DayPhase>(() => dayPhase(hourNow()))
     useEffect(() => {
@@ -439,6 +467,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />
                 </group>
                 <NinjaWalker
+                    onBrain={onNinjaBrain}
                     awake={streak > 0}
                     level={ninjaLevel}
                     decor={decor ?? NO_DECOR}
@@ -447,6 +476,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />
+                {isPetId(petId) && <PetWalker key={petId} id={petId} brain={ninjaBrain} awake={streak > 0} night={night} level={ninjaLevel} />}
                 {giftKey && onGiftOpen && !giftBusy && <GiftBox key={giftKey} delay={1.2} onOpen={onGiftOpen} onLand={onGiftLand} />}
                 <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
