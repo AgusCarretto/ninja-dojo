@@ -36,6 +36,13 @@ export interface Task {
     is_boss: boolean
     is_completed: boolean
     created_at: string
+    completed_at?: string | null
+    /** 1 = lunes … 7 = domingo. null = una sola vez */
+    repeat_days?: number[] | null
+    /** último día (del usuario) en que se cumplió la diaria; lo escribe el servidor */
+    last_done_on?: string | null
+    /** si es la copia cumplida de una diaria, cuál */
+    repeat_of?: string | null
 }
 
 export interface PublicProfile {
