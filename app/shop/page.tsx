@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import type { EquippedItems, Profile } from '@/lib/types'
 import SpriteItem from '@/components/ui/SpriteItem'
 import DojoBackground from '@/components/dojo/DojoBackground'
-import DecorShop, { type DecorBuyResult } from '@/components/shop/DecorShop'
+import DecorShop, { type Ally, type DecorBuyResult } from '@/components/shop/DecorShop'
 import { IslandIcon } from '@/components/shop/decor-ui'
 
 type Category = 'isla' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
@@ -50,6 +50,7 @@ export default function ShopPage() {
     const [activeCategory, setActiveCategory] = useState<Category>('isla')
     const [island, setIsland] = useState<IslandInventory>({ counts: {}, stored: 0 })
     const [decorBusy, setDecorBusy] = useState<string | null>(null)
+    const [allies, setAllies] = useState<Ally[]>([])
 
     const [supabase] = useState(() => createClient())
 
@@ -58,10 +59,19 @@ export default function ShopPage() {
         const user = await getSessionUser(supabase)
         if (!user) { setLoading(false); return }
 
-        const [{ data }, { data: islandRows }] = await Promise.all([
+        const [{ data }, { data: islandRows }, { data: sent }, { data: received }] = await Promise.all([
             supabase.from('profiles').select('*').eq('id', user.id).single(),
             supabase.from('island_items').select('id, item_id, placed').eq('user_id', user.id),
+            // aliados (para regalar): puedo ser el que mandó la solicitud o el que la aceptó
+            supabase.from('friendships').select('other:profiles!receiver_id (id, username, level, avatar_url)').eq('sender_id', user.id).eq('status', 'accepted'),
+            supabase.from('friendships').select('other:profiles!sender_id (id, username, level, avatar_url)').eq('receiver_id', user.id).eq('status', 'accepted'),
         ])
+        // el join se infiere como array aunque en runtime es un solo objeto (FK 1:1)
+        type AllyRow = { other: { id: string; username: string | null; level: number | null; avatar_url: string | null } | null }
+        const allyRows = [...((sent ?? []) as unknown as AllyRow[]), ...((received ?? []) as unknown as AllyRow[])]
+        setAllies(allyRows
+            .flatMap(r => (r.other ? [{ id: r.other.id, username: r.other.username ?? 'Ninja', level: r.other.level ?? undefined, avatarUrl: r.other.avatar_url }] : []))
+            .sort((a, b) => a.username.localeCompare(b.username)))
         if (data) {
             if (!data.purchased_items) data.purchased_items = []
             if (!data.equipped) data.equipped = {}
@@ -130,6 +140,24 @@ export default function ShopPage() {
             return { ok: true, achievements: result.achievements ?? null }
         } catch (error) {
             return { ok: false, error: errorMessage(error, 'El mercader rechazó la transacción.') }
+        } finally {
+            setDecorBusy(null)
+        }
+    }
+
+    // Regalo: lo paga el que regala; al aliado le cae la caja en su isla
+    const handleGiftDecor = async (item: DecorItem, ally: Ally): Promise<DecorBuyResult> => {
+        if (!profile) return { ok: false, error: 'No se pudo cargar tu perfil.' }
+        setDecorBusy(item.id)
+        try {
+            const { data, error } = await supabase.rpc('gift_item', { p_item_id: item.id, p_to: ally.id })
+            if (error) throw error
+            const result = (data ?? {}) as BuyItemResponse
+            setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - item.price } : p)
+            void fetchProfile()
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: errorMessage(error, 'No se pudo mandar el regalo.') }
         } finally {
             setDecorBusy(null)
         }
@@ -204,6 +232,8 @@ export default function ShopPage() {
                         storedCount={island.stored}
                         onBuy={handleBuyDecor}
                         busyId={decorBusy}
+                        allies={allies}
+                        onGift={handleGiftDecor}
                     />
                 ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

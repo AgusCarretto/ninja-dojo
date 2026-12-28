@@ -18,10 +18,11 @@ import DecorDetailSheet, { type ItemSale } from './DecorDetailSheet'
 import { EVENT_BY_ID, daysLeft, daysLeftLabel, saleState, splitShop } from '@/lib/events/seasons'
 import {
     DecorShopStyles, GoldCoin, RARITY_ORDER, Sparkle, ThumbLoading, formatGold,
-    type DecorBuyHandler, type DecorBuyResult,
+    type Ally, type DecorBuyHandler, type DecorBuyResult, type DecorGiftHandler,
 } from './decor-ui'
+import { withArticle } from '@/lib/gifts'
 
-export type { DecorBuyResult, DecorBuyHandler } from './decor-ui'
+export type { Ally, DecorBuyResult, DecorBuyHandler, DecorGiftHandler } from './decor-ui'
 
 // three.js en un bundle aparte y solo en el cliente
 const DecorThumb = dynamic(
@@ -37,6 +38,8 @@ export interface DecorShopProps {
     onBuy: DecorBuyHandler
     busyId?: string | null
     now?: Date                            // fecha para los eventos (demo); sin dato: hoy
+    allies?: Ally[]                       // a quién se le puede regalar (sin dato: no se ofrece regalar)
+    onGift?: DecorGiftHandler
 }
 
 type Filter = 'todos' | DecorRarity
@@ -56,7 +59,7 @@ function errorMessage(e: unknown): string {
     return 'No se pudo completar la compra.'
 }
 
-export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy, busyId = null, now }: DecorShopProps) {
+export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy, busyId = null, now, allies, onGift }: DecorShopProps) {
     const [filter, setFilter] = useState<Filter>('todos')
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const [pending, setPending] = useState<string | null>(null)
@@ -114,6 +117,29 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
             setFx(f => ({ id: item.id, pop: f.id === item.id ? f.pop : 0, fail: (f.id === item.id ? f.fail : 0) + 1, bought: false }))
             toast.error(result.error || 'No se pudo completar la compra.')
         }
+    }
+
+    const gift = async (item: DecorItem, ally: Ally): Promise<boolean> => {
+        if (!onGift || pending || busyId) return false
+        setPending(item.id)
+        let result: DecorBuyResult
+        try {
+            result = await onGift(item, ally)
+        } catch (e) {
+            result = { ok: false, error: errorMessage(e) }
+        }
+        setPending(null)
+        if (!result.ok) {
+            sfx.deny()
+            toast.error(result.error || 'No se pudo mandar el regalo.')
+            return false
+        }
+        playKaching()
+        if (typeof navigator !== 'undefined') navigator.vibrate?.([14, 40, 22])
+        toast.success(`🎁 ¡Le mandaste ${withArticle(item.name)} a ${ally.username}!`, {
+            description: 'Le va a caer en su isla la próxima vez que entre.',
+        })
+        return true
     }
 
     const sheetFx = selected && fx.id === selected.id ? fx : { pop: 0, fail: 0, bought: false }
@@ -213,6 +239,7 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
                         failKey={sheetFx.fail}
                         justBought={sheetFx.bought}
                         sale={selectedSale}
+                        gift={allies && onGift ? { allies, now: at, onGift: ally => gift(selected, ally) } : undefined}
                         onBuy={() => buy(selected)}
                         onClose={closeSheet}
                     />

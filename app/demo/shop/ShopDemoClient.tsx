@@ -5,11 +5,18 @@
 
 import { useState } from 'react'
 import { ShoppingBag } from 'lucide-react'
-import DecorShop, { type DecorBuyResult } from '@/components/shop/DecorShop'
+import DecorShop, { type Ally, type DecorBuyResult } from '@/components/shop/DecorShop'
 import { GoldCoin, formatGold } from '@/components/shop/decor-ui'
 import type { DecorItem } from '@/lib/constants/decor'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
 import { saleState } from '@/lib/events/seasons'
+import { GIFTS_PER_DAY, giftBlocker } from '@/lib/gifts'
+
+const ALLIES: Ally[] = [
+    { id: 'a1', username: 'Kai', level: 6 },
+    { id: 'a2', username: 'Hana', level: 3 },
+    { id: 'a3', username: 'Ren', level: 9 },
+]
 
 // fechas para probar la franja de cada evento (mediodía en Uruguay)
 const DATES: [string, Date | undefined][] = [
@@ -53,6 +60,8 @@ export default function ShopDemoClient() {
     const at = DATES[dateIdx][1] ?? today
     const [stored, setStored] = useState(1)
     const [mode, setMode] = useState<Mode>('ok')
+    const [giftsSent, setGiftsSent] = useState(0)
+    const [noAllies, setNoAllies] = useState(false)
 
     // Simula buy_item: valida como el servidor y tarda 400 ms
     const onBuy = async (item: DecorItem): Promise<DecorBuyResult> => {
@@ -72,6 +81,18 @@ export default function ShopDemoClient() {
         if (total + 1 === 10) achievements.push({ id: 'collector_10', reward: 200 })
         if (item.id === 'decor_dragon' && !counts.decor_dragon) achievements.push({ id: 'dragon', reward: 300 })
         return { ok: true, achievements }
+    }
+
+    // Simula gift_item: mismas reglas que comprar + límite diario
+    const onGift = async (item: DecorItem): Promise<DecorBuyResult> => {
+        await wait(500)
+        if (mode === 'fail') return { ok: false, error: 'El mercader está ocupado. Probá de nuevo.' }
+        const blocker = giftBlocker(item, { gold, level, now: at })
+        if (blocker) return { ok: false, error: blocker }
+        if (giftsSent >= GIFTS_PER_DAY) return { ok: false, error: 'Ya mandaste 5 regalos hoy. Mañana podés mandar más.' }
+        setGold(g => g - item.price)
+        setGiftsSent(n => n + 1)
+        return { ok: true }
     }
 
     return (
@@ -101,10 +122,11 @@ export default function ShopDemoClient() {
                 </DemoChip>
                 <DemoChip onClick={() => { setCounts({}); setStored(0) }}>Vaciar</DemoChip>
                 <DemoChip onClick={() => setDateIdx(i => (i + 1) % DATES.length)}>Fecha: {DATES[dateIdx][0]}</DemoChip>
+                <DemoChip active={noAllies} onClick={() => setNoAllies(v => !v)}>{noAllies ? 'Sin aliados' : `Aliados: ${ALLIES.length}`}</DemoChip>
             </div>
 
             <div className="p-6 pt-4">
-                <DecorShop gold={gold} level={level} ownedCounts={counts} storedCount={stored} onBuy={onBuy} now={DATES[dateIdx][1]} />
+                <DecorShop gold={gold} level={level} ownedCounts={counts} storedCount={stored} onBuy={onBuy} now={DATES[dateIdx][1]} allies={noAllies ? [] : ALLIES} onGift={onGift} />
             </div>
         </main>
     )

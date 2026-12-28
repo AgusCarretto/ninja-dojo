@@ -13,6 +13,8 @@ import { RARITY_STYLE, type DecorItem } from '@/lib/constants/decor'
 import { daysLeftLabel, type SaleState, type SeasonEvent } from '@/lib/events/seasons'
 import { DecorShopStyles, GoldCoin, Sparkle, ThumbLoading, formatGold, sizeLabel } from './decor-ui'
 import type { SpinState } from './DecorPreview3D'
+import GiftPanel from './GiftPanel'
+import type { Ally } from './decor-ui'
 
 const DecorPreview3D = dynamic(() => import('./DecorPreview3D'), { ssr: false })
 const DecorThumb = dynamic(
@@ -30,11 +32,14 @@ export interface DecorDetailSheetProps {
     failKey: number         // sube con cada compra fallida (sacudón)
     justBought: boolean     // mostrar "¡Es tuyo!" en el botón
     sale?: ItemSale         // objeto de evento: a la venta (con días que quedan) o terminado
+    gift?: SheetGift        // regalar a un aliado (sin dato: no se ofrece)
     onBuy: () => void
     onClose: () => void
 }
 
 export interface ItemSale { state: SaleState; event: SeasonEvent; daysLeft: number }
+
+export interface SheetGift { allies: Ally[]; now: Date; onGift: (ally: Ally) => Promise<boolean> }
 
 export default function DecorDetailSheet(props: DecorDetailSheetProps) {
     // portal: por encima del header pegajoso y la barra de navegación
@@ -42,7 +47,7 @@ export default function DecorDetailSheet(props: DecorDetailSheetProps) {
     return createPortal(<SheetBody {...props} />, document.body)
 }
 
-function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justBought, sale, onBuy, onClose }: DecorDetailSheetProps) {
+function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justBought, sale, gift, onBuy, onClose }: DecorDetailSheetProps) {
     const rarity = RARITY_STYLE[item.rarity]
     const legendary = item.rarity === 'legendario'
     const locked = level < item.requiredLevel
@@ -237,6 +242,9 @@ function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justB
                                 </motion.div>
                             )}
                         </AnimatePresence>
+                        {gift && (
+                            <GiftPanel item={item} gold={gold} level={level} now={gift.now} allies={gift.allies} busy={busy} onGift={gift.onGift} />
+                        )}
                     </div>
                 </div>
             </motion.div>

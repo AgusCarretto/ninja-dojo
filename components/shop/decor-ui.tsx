@@ -12,6 +12,11 @@ export interface DecorBuyResult {
 
 export type DecorBuyHandler = (item: DecorItem) => Promise<DecorBuyResult>
 
+// Aliado (amistad aceptada) al que se le puede regalar
+export interface Ally { id: string; username: string; avatarUrl?: string | null; level?: number }
+
+export type DecorGiftHandler = (item: DecorItem, ally: Ally) => Promise<DecorBuyResult>
+
 export const RARITY_ORDER: DecorRarity[] = ['comun', 'raro', 'epico', 'legendario']
 
 export function sizeLabel(radius: number): string {
