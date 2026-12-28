@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Lock, Plus } from 'lucide-react'
+import { Check, Lock, Plus } from 'lucide-react'
 import useSound from 'use-sound'
 import { toast } from 'sonner'
 import { DECOR_BY_ID, DECOR_ITEMS, RARITY_STYLE, type DecorItem, type DecorRarity } from '@/lib/constants/decor'
@@ -192,6 +192,7 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
                             level={level}
                             owned={ownedCounts[item.id] ?? 0}
                             badge={item.season ? 'Edición limitada' : undefined}
+                            ended={!!item.season}
                             tutorialTarget={i === 0}
                             onOpen={openItem}
                         />
@@ -231,13 +232,15 @@ interface DecorCardProps {
     owned: number
     badge?: string             // cinta abajo de la vitrina (evento: días que quedan)
     tutorialTarget?: boolean   // el tutorial señala esta tarjeta
+    ended?: boolean            // de un evento que ya terminó (solo se ve si lo tenés): no se compra
     onOpen: (item: DecorItem) => void
 }
 
-function DecorCard({ item, index, gold, level, owned, badge, tutorialTarget = false, onOpen }: DecorCardProps) {
+function DecorCard({ item, index, gold, level, owned, badge, tutorialTarget = false, ended = false, onOpen }: DecorCardProps) {
     const rarity = RARITY_STYLE[item.rarity]
     const locked = level < item.requiredLevel
     const affordable = gold >= item.price
+    const dim = locked || ended
     const legendary = item.rarity === 'legendario'
     const epic = item.rarity === 'epico'
 
@@ -255,7 +258,7 @@ function DecorCard({ item, index, gold, level, owned, badge, tutorialTarget = fa
                 layout: { type: 'spring', stiffness: 420, damping: 36 },
             }}
             data-tutorial={tutorialTarget ? 'buy-decor' : undefined}
-            aria-label={`${item.name}, ${rarity.label}, ${item.price} de oro${locked ? `, se desbloquea en nivel ${item.requiredLevel}` : ''}${owned ? `, tenés ${owned}` : ''}`}
+            aria-label={`${item.name}, ${rarity.label}, ${item.price} de oro${locked ? `, se desbloquea en nivel ${item.requiredLevel}` : ''}${owned ? `, tenés ${owned}` : ''}${ended ? ', evento terminado' : ''}`}
             className="group relative overflow-hidden rounded-[22px] p-[1.5px] text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
             style={legendary ? undefined : { background: `linear-gradient(180deg, ${rarity.color}5c, ${rarity.color}12 46%, rgba(255,255,255,0.05))` }}
         >
@@ -340,19 +343,19 @@ function DecorCard({ item, index, gold, level, owned, badge, tutorialTarget = fa
                         {item.name}
                     </h3>
                     <div className="mt-1.5 flex items-center justify-between">
-                        <span className={`flex items-center gap-1.5 text-[15px] font-black tabular-nums ${locked ? 'text-zinc-500' : affordable ? 'text-amber-200' : 'text-rose-300/85'}`}>
-                            <GoldCoin size={16} className={locked ? 'opacity-50 grayscale' : ''} />
+                        <span className={`flex items-center gap-1.5 text-[15px] font-black tabular-nums ${dim ? 'text-zinc-500' : affordable ? 'text-amber-200' : 'text-rose-300/85'}`}>
+                            <GoldCoin size={16} className={dim ? 'opacity-50 grayscale' : ''} />
                             {formatGold(item.price)}
                         </span>
                         <span
-                            className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${locked
-                                ? 'bg-white/[0.04] text-zinc-500'
+                            className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${dim
+                                ? ended ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.04] text-zinc-500'
                                 : affordable
                                     ? 'bg-amber-400 text-[#2a1503] shadow-[0_0_14px_-2px_rgba(245,158,11,0.7)] group-hover:bg-amber-300'
                                     : 'bg-white/[0.06] text-zinc-300'}`}
                             aria-hidden
                         >
-                            {locked ? <Lock size={13} /> : <Plus size={15} strokeWidth={3} />}
+                            {locked ? <Lock size={13} /> : ended ? <Check size={14} strokeWidth={3} /> : <Plus size={15} strokeWidth={3} />}
                         </span>
                     </div>
                 </div>

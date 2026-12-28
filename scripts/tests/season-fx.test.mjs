@@ -31,3 +31,11 @@ test('invierno: la nieve reemplaza pétalos y hojas, no la ceniza', () => {
     assert.equal(seasonTheme(theme({ petals: 'leaves' }), ['winter']).petals, 'none')
     assert.equal(seasonTheme(theme({ petals: 'ash' }), ['winter']).petals, 'ash')
 })
+
+test('invierno de noche: escarcha más suave que de día', () => {
+    const lum = hex => [1, 3, 5].reduce((s, i) => s + parseInt(hex.slice(i, i + 2), 16), 0)
+    const day = seasonTheme(theme({ grass: '#6b8f4e', stars: 0 }), ['winter']).grass
+    const night = seasonTheme(theme({ grass: '#6b8f4e', stars: 900 }), ['winter']).grass
+    assert.ok(lum(night) < lum(day), `${night} vs ${day}`)
+    assert.ok(lum(night) > lum('#6b8f4e'), 'igual se nota')
+})

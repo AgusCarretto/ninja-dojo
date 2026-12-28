@@ -340,7 +340,7 @@ function BuyButton({ price, locked, requiredLevel, level, missing, busy, justBou
         return (
             <div className="flex h-[60px] w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-300">
                 <span className="flex items-center gap-2 text-[15px] font-black">{ended.emoji} Evento terminado</span>
-                <span className="text-[11px] font-semibold text-zinc-500">Vuelve a la tienda el año que viene, en {ended.name}.</span>
+                <span className="text-[11px] font-semibold text-zinc-500">Vuelve a la tienda cuando llegue de nuevo: {ended.name}.</span>
             </div>
         )
     }
