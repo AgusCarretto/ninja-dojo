@@ -299,7 +299,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />
-                <IslandDecor items={decor ?? []} editing={editing} />
+                <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>
             <Particles theme={theme} />

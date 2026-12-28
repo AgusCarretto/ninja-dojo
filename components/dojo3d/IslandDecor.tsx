@@ -11,7 +11,8 @@ import * as THREE from 'three'
 import type { IslandItem } from '@/lib/constants/decor'
 import { DECOR_MODELS } from './decor'
 import { editorStore } from './editor/store'
-import { canPlace, clampToIsland, findFreeSpot, findNearestSpot, radiusOf } from './editor/placement'
+import { canPlace, clampToLand, findFreeSpot, findNearestSpot, radiusOf } from './editor/placement'
+import { cameraStore } from './camera-store'
 import { getSoftTexture } from './textures'
 
 const LIFT = 0.38           // altura del objeto en la mano
@@ -181,20 +182,24 @@ function DropBurst() {
 }
 
 // ---------- controles táctiles del editor ----------
-function EditorControls({ items, pieces, root }: {
+function EditorControls({ items, level, pieces, root }: {
     items: IslandItem[]
+    level: number
     pieces: React.RefObject<Map<string, THREE.Object3D>>
     root: React.RefObject<THREE.Group | null>
 }) {
     const { gl, camera } = useThree()
     const itemsRef = useRef(items)
     useEffect(() => { itemsRef.current = items }, [items])
+    const levelRef = useRef(level)
+    useEffect(() => { levelRef.current = level }, [level])
 
     // la escena le presta al store cómo validar y cómo buscar un lugar libre
     useEffect(() => {
         editorStore.setTools(
-            (itemId, x, z, excludeId) => canPlace(itemId, x, z, itemsRef.current, excludeId),
-            (itemId, excludeId) => findFreeSpot(itemId, itemsRef.current, excludeId),
+            (itemId, x, z, excludeId) => canPlace(itemId, x, z, itemsRef.current, excludeId, levelRef.current),
+            // lo nuevo aparece cerca de donde mira la cámara (si mira una islita, ahí)
+            (itemId, excludeId) => findFreeSpot(itemId, itemsRef.current, excludeId, levelRef.current, cameraStore.target),
         )
         return () => editorStore.setTools(null, null)
     }, [])
@@ -207,7 +212,9 @@ function EditorControls({ items, pieces, root }: {
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
         const hit = new THREE.Vector3()
         const origin = new THREE.Vector3()
-        const drag = { active: false, id: -1, lastX: 0, lastZ: 0 }
+        // vx/vz: adónde iría el objeto sin el límite de la tierra; así puede cruzar el agua
+        // hasta otra islita en vez de quedar trabado en el borde
+        const drag = { active: false, id: -1, lastX: 0, lastZ: 0, vx: 0, vz: 0 }
 
         // punto del pasto (coordenadas de la isla) bajo el dedo
         const groundAt = (e: PointerEvent): [number, number] | null => {
@@ -246,14 +253,17 @@ function EditorControls({ items, pieces, root }: {
             drag.id = e.pointerId
             drag.lastX = g[0]
             drag.lastZ = g[1]
+            drag.vx = editorStore.held?.x ?? 0
+            drag.vz = editorStore.held?.z ?? 0
             el.setPointerCapture?.(e.pointerId)
         }
         const move = (e: PointerEvent) => {
             if (!drag.active || e.pointerId !== drag.id || !editorStore.held) return
             const g = groundAt(e)
             if (!g) return
-            const h = editorStore.held
-            const [x, z] = clampToIsland(h.x + (g[0] - drag.lastX), h.z + (g[1] - drag.lastZ))
+            drag.vx += g[0] - drag.lastX
+            drag.vz += g[1] - drag.lastZ
+            const [x, z] = clampToLand(drag.vx, drag.vz, levelRef.current)
             drag.lastX = g[0]
             drag.lastZ = g[1]
             editorStore.move(x, z)
@@ -266,7 +276,7 @@ function EditorControls({ items, pieces, root }: {
             // imán: si lo soltó donde no entra, salta al lugar libre más cercano
             const h = editorStore.held
             if (h && !editorStore.valid) {
-                const spot = findNearestSpot(h.itemId, h.x, h.z, itemsRef.current, h.id)
+                const spot = findNearestSpot(h.itemId, h.x, h.z, itemsRef.current, h.id, levelRef.current)
                 if (spot) editorStore.move(spot.x, spot.z)
             }
         }
@@ -288,9 +298,11 @@ function EditorControls({ items, pieces, root }: {
 export interface IslandDecorProps {
     items: IslandItem[]
     editing?: boolean
+    /** nivel del dueño: qué islitas están abiertas para decorar */
+    level?: number
 }
 
-export default function IslandDecor({ items, editing = false }: IslandDecorProps) {
+export default function IslandDecor({ items, editing = false, level = 1 }: IslandDecorProps) {
     const snap = useSyncExternalStore(editorStore.subscribe, editorStore.getSnapshot, editorStore.getServerSnapshot)
     const root = useRef<THREE.Group>(null)
     const pieces = useRef(new Map<string, THREE.Object3D>())
@@ -305,7 +317,7 @@ export default function IslandDecor({ items, editing = false }: IslandDecorProps
         <group ref={root}>
             {placed.map(item => <DecorPiece key={item.id} item={item} register={register} />)}
             {editing && snap.heldItemId && <HeldPiece key={snap.heldId} itemId={snap.heldItemId} />}
-            {editing && <EditorControls items={items} pieces={pieces} root={root} />}
+            {editing && <EditorControls items={items} level={level} pieces={pieces} root={root} />}
             <DropBurst />
         </group>
     )
