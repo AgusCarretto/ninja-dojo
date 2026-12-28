@@ -60,3 +60,31 @@ export function daysLeft(id: EventId, now: Date): number {
 export function daysLeftLabel(n: number): string {
     return n <= 1 ? '¡Último día!' : `Quedan ${n} días`
 }
+
+// ---------- tienda ----------
+
+export type SaleState = 'always' | 'on_sale' | 'ended'
+
+/** Si un objeto se puede comprar hoy: siempre, solo durante su evento (activo) o evento terminado */
+export function saleState(item: { season?: EventId }, now: Date): SaleState {
+    if (!item.season) return 'always'
+    return isEventActive(item.season, now) ? 'on_sale' : 'ended'
+}
+
+export interface LimitedOffer<T> { item: T; event: SeasonEvent; daysLeft: number }
+
+/**
+ * Separa la tienda: `limited` son los objetos de los eventos activos (en el orden de EVENTS);
+ * `regular`, los de siempre más los de eventos terminados que ya tenés (tu colección).
+ */
+export function splitShop<T extends { id: string; season?: EventId }>(
+    items: T[], now: Date, owned: Record<string, number>,
+): { limited: LimitedOffer<T>[]; regular: T[] } {
+    const limited: LimitedOffer<T>[] = []
+    for (const e of EVENTS) {
+        if (!isEventActive(e.id, now)) continue
+        for (const item of items) if (item.season === e.id) limited.push({ item, event: e, daysLeft: daysLeft(e.id, now) })
+    }
+    const regular = items.filter(i => !i.season || (saleState(i, now) === 'ended' && (owned[i.id] ?? 0) > 0))
+    return { limited, regular }
+}

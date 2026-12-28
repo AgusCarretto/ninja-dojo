@@ -10,6 +10,7 @@ import {
 } from 'framer-motion'
 import { Check, Loader2, Lock, MoveHorizontal, Ruler, Sparkles, X, Package } from 'lucide-react'
 import { RARITY_STYLE, type DecorItem } from '@/lib/constants/decor'
+import { daysLeftLabel, type SaleState, type SeasonEvent } from '@/lib/events/seasons'
 import { DecorShopStyles, GoldCoin, Sparkle, ThumbLoading, formatGold, sizeLabel } from './decor-ui'
 import type { SpinState } from './DecorPreview3D'
 
@@ -28,9 +29,12 @@ export interface DecorDetailSheetProps {
     popKey: number          // sube con cada compra exitosa de este objeto
     failKey: number         // sube con cada compra fallida (sacudón)
     justBought: boolean     // mostrar "¡Es tuyo!" en el botón
+    sale?: ItemSale         // objeto de evento: a la venta (con días que quedan) o terminado
     onBuy: () => void
     onClose: () => void
 }
+
+export interface ItemSale { state: SaleState; event: SeasonEvent; daysLeft: number }
 
 export default function DecorDetailSheet(props: DecorDetailSheetProps) {
     // portal: por encima del header pegajoso y la barra de navegación
@@ -38,12 +42,13 @@ export default function DecorDetailSheet(props: DecorDetailSheetProps) {
     return createPortal(<SheetBody {...props} />, document.body)
 }
 
-function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justBought, onBuy, onClose }: DecorDetailSheetProps) {
+function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justBought, sale, onBuy, onClose }: DecorDetailSheetProps) {
     const rarity = RARITY_STYLE[item.rarity]
     const legendary = item.rarity === 'legendario'
     const locked = level < item.requiredLevel
     const missing = Math.max(0, item.price - gold)
-    const canBuy = !locked && missing === 0 && !busy
+    const ended = sale?.state === 'ended' ? sale.event : null
+    const canBuy = !locked && !ended && missing === 0 && !busy
     const dragControls = useDragControls()
     const [liveOn, setLiveOn] = useState(false)
     const [liveReady, setLiveReady] = useState(false)
@@ -184,6 +189,13 @@ function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justB
                             {item.name}
                         </h2>
                         <p className="mt-2 text-[14px] leading-relaxed text-zinc-400">{item.description}</p>
+                        {sale?.state === 'on_sale' && (
+                            <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-400/10 px-3 py-1.5 text-[12px] font-black text-amber-100">
+                                <span className="text-sm leading-none">{sale.event.emoji}</span>
+                                Solo en {sale.event.name}
+                                <span className="font-bold text-amber-200/80">· {daysLeftLabel(sale.daysLeft)}</span>
+                            </p>
+                        )}
                     </div>
 
                     <div className="mt-4 grid grid-cols-3 gap-2">
@@ -205,6 +217,7 @@ function SheetBody({ item, gold, level, ownedCount, busy, popKey, failKey, justB
                             owned={ownedCount > 0}
                             canBuy={canBuy}
                             failKey={failKey}
+                            ended={ended}
                             onBuy={onBuy}
                         />
                         <AnimatePresence initial={false}>
@@ -318,10 +331,19 @@ interface BuyButtonProps {
     owned: boolean
     canBuy: boolean
     failKey: number
+    ended: SeasonEvent | null
     onBuy: () => void
 }
 
-function BuyButton({ price, locked, requiredLevel, level, missing, busy, justBought, owned, canBuy, failKey, onBuy }: BuyButtonProps) {
+function BuyButton({ price, locked, requiredLevel, level, missing, busy, justBought, owned, canBuy, failKey, ended, onBuy }: BuyButtonProps) {
+    if (ended) {
+        return (
+            <div className="flex h-[60px] w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-300">
+                <span className="flex items-center gap-2 text-[15px] font-black">{ended.emoji} Evento terminado</span>
+                <span className="text-[11px] font-semibold text-zinc-500">Vuelve a la tienda el año que viene, en {ended.name}.</span>
+            </div>
+        )
+    }
     if (locked) {
         return (
             <div className="flex h-[60px] w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-zinc-300">

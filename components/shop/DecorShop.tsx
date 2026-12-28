@@ -14,7 +14,8 @@ import { DECOR_BY_ID, DECOR_ITEMS, RARITY_STYLE, type DecorItem, type DecorRarit
 import { celebrate } from '@/lib/celebrate'
 import { sfx } from '@/lib/sfx'
 import { useSoundContext } from '@/components/ui/SoundContext'
-import DecorDetailSheet from './DecorDetailSheet'
+import DecorDetailSheet, { type ItemSale } from './DecorDetailSheet'
+import { EVENT_BY_ID, daysLeft, daysLeftLabel, saleState, splitShop } from '@/lib/events/seasons'
 import {
     DecorShopStyles, GoldCoin, RARITY_ORDER, Sparkle, ThumbLoading, formatGold,
     type DecorBuyHandler, type DecorBuyResult,
@@ -35,6 +36,7 @@ export interface DecorShopProps {
     storedCount: number                   // comprados que todavía no están en la isla
     onBuy: DecorBuyHandler
     busyId?: string | null
+    now?: Date                            // fecha para los eventos (demo); sin dato: hoy
 }
 
 type Filter = 'todos' | DecorRarity
@@ -54,7 +56,7 @@ function errorMessage(e: unknown): string {
     return 'No se pudo completar la compra.'
 }
 
-export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy, busyId = null }: DecorShopProps) {
+export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy, busyId = null, now }: DecorShopProps) {
     const [filter, setFilter] = useState<Filter>('todos')
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const [pending, setPending] = useState<string | null>(null)
@@ -66,8 +68,15 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
 
     useEffect(() => () => clearTimeout(boughtTimer.current), [])
 
-    const items = filter === 'todos' ? DECOR_ITEMS : DECOR_ITEMS.filter(i => i.rarity === filter)
+    // eventos: se mira la fecha al abrir la tienda
+    const [today] = useState(() => new Date())
+    const at = now ?? today
+    const { limited, regular } = splitShop(DECOR_ITEMS, at, ownedCounts)
+    const items = filter === 'todos' ? regular : regular.filter(i => i.rarity === filter)
     const selected = selectedId ? DECOR_BY_ID[selectedId] ?? null : null
+    const selectedSale: ItemSale | undefined = selected?.season
+        ? { state: saleState(selected, at), event: EVENT_BY_ID[selected.season], daysLeft: daysLeft(selected.season, at) }
+        : undefined
 
     const openItem = (item: DecorItem) => {
         sfx.pop()
@@ -77,7 +86,7 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
     const closeSheet = useCallback(() => setSelectedId(null), [])
 
     const buy = async (item: DecorItem) => {
-        if (pending || busyId) return
+        if (pending || busyId || saleState(item, at) === 'ended') return
         setPending(item.id)
         let result: DecorBuyResult
         try {
@@ -113,6 +122,38 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
         <section className="space-y-5">
             <DecorShopStyles />
             <IslandBanner storedCount={storedCount} ownedCounts={ownedCounts} />
+
+            {limited.length > 0 && (
+                <section aria-labelledby="limited-title" className="relative overflow-hidden rounded-[26px] p-[1.5px]">
+                    <div
+                        className="dshop-anim absolute -inset-[60%] animate-[dshop-spin_6s_linear_infinite]"
+                        style={{ background: 'conic-gradient(from 0deg, rgba(244,63,94,0.25) 0deg, #fb7185 60deg, #fde68a 110deg, #f59e0b 160deg, rgba(244,63,94,0.25) 230deg, rgba(244,63,94,0.25) 360deg)' }}
+                    />
+                    <div className="relative rounded-[24.5px] bg-gradient-to-b from-[#1d1014] to-[#0e0b0e] p-3">
+                        <div className="mb-3 flex items-end justify-between gap-2 px-1">
+                            <div>
+                                <h2 id="limited-title" className="text-[15px] font-black text-white">⏳ Solo por tiempo limitado</h2>
+                                <p className="text-[11.5px] font-semibold text-zinc-400">Comprado, es tuyo para siempre.</p>
+                            </div>
+                            <span className="shrink-0 text-xl leading-none" aria-hidden>{limited.map(l => l.event.emoji).join(' ')}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            {limited.map(({ item, event, daysLeft: left }, i) => (
+                                <DecorCard
+                                    key={item.id}
+                                    item={item}
+                                    index={i}
+                                    gold={gold}
+                                    level={level}
+                                    owned={ownedCounts[item.id] ?? 0}
+                                    badge={`${event.emoji} ${daysLeftLabel(left)}`}
+                                    onOpen={openItem}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
 
             {/* filtros por rareza */}
             <div
@@ -150,6 +191,8 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
                             gold={gold}
                             level={level}
                             owned={ownedCounts[item.id] ?? 0}
+                            badge={item.season ? 'Edición limitada' : undefined}
+                            tutorialTarget={i === 0}
                             onOpen={openItem}
                         />
                     ))}
@@ -168,6 +211,7 @@ export default function DecorShop({ gold, level, ownedCounts, storedCount, onBuy
                         popKey={sheetFx.pop}
                         failKey={sheetFx.fail}
                         justBought={sheetFx.bought}
+                        sale={selectedSale}
                         onBuy={() => buy(selected)}
                         onClose={closeSheet}
                     />
@@ -185,10 +229,12 @@ interface DecorCardProps {
     gold: number
     level: number
     owned: number
+    badge?: string             // cinta abajo de la vitrina (evento: días que quedan)
+    tutorialTarget?: boolean   // el tutorial señala esta tarjeta
     onOpen: (item: DecorItem) => void
 }
 
-function DecorCard({ item, index, gold, level, owned, onOpen }: DecorCardProps) {
+function DecorCard({ item, index, gold, level, owned, badge, tutorialTarget = false, onOpen }: DecorCardProps) {
     const rarity = RARITY_STYLE[item.rarity]
     const locked = level < item.requiredLevel
     const affordable = gold >= item.price
@@ -208,7 +254,7 @@ function DecorCard({ item, index, gold, level, owned, onOpen }: DecorCardProps) 
                 type: 'spring', stiffness: 380, damping: 30, delay: Math.min(index, 12) * 0.03,
                 layout: { type: 'spring', stiffness: 420, damping: 36 },
             }}
-            data-tutorial={index === 0 ? 'buy-decor' : undefined}
+            data-tutorial={tutorialTarget ? 'buy-decor' : undefined}
             aria-label={`${item.name}, ${rarity.label}, ${item.price} de oro${locked ? `, se desbloquea en nivel ${item.requiredLevel}` : ''}${owned ? `, tenés ${owned}` : ''}`}
             className="group relative overflow-hidden rounded-[22px] p-[1.5px] text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
             style={legendary ? undefined : { background: `linear-gradient(180deg, ${rarity.color}5c, ${rarity.color}12 46%, rgba(255,255,255,0.05))` }}
@@ -272,6 +318,13 @@ function DecorCard({ item, index, gold, level, owned, onOpen }: DecorCardProps) 
                         </motion.span>
                     )}
 
+                    {badge && !locked && (
+                        <div className="absolute inset-x-0 bottom-2 flex justify-center">
+                            <span className="rounded-full border border-amber-200/40 bg-black/70 px-2.5 py-1 text-[10px] font-black text-amber-100 backdrop-blur">
+                                {badge}
+                            </span>
+                        </div>
+                    )}
                     {locked && (
                         <div className="absolute inset-x-0 bottom-2.5 flex justify-center">
                             <span className="flex items-center gap-1 rounded-full border border-white/10 bg-black/70 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-zinc-200 backdrop-blur">

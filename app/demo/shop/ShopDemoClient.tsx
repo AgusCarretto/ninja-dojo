@@ -1,6 +1,6 @@
 'use client'
 // Banco de pruebas de la sección "Isla" de la tienda, con datos falsos y sin login.
-// /demo/shop            -> 900 de oro, nivel 5, un par de objetos comprados
+// /demo/shop            -> 900 de oro, nivel 5, un par de objetos comprados (y un arce de otoño)
 // /demo/shop?glcount    -> cuenta los contextos WebGL creados (window.__gl)
 
 import { useState } from 'react'
@@ -9,6 +9,15 @@ import DecorShop, { type DecorBuyResult } from '@/components/shop/DecorShop'
 import { GoldCoin, formatGold } from '@/components/shop/decor-ui'
 import type { DecorItem } from '@/lib/constants/decor'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
+import { saleState } from '@/lib/events/seasons'
+
+// fechas para probar la franja de cada evento (mediodía en Uruguay)
+const DATES: [string, Date | undefined][] = [
+    ['Hoy', undefined],
+    ['Otoño', new Date('2027-04-10T15:00:00Z')],
+    ['Invierno', new Date('2027-07-15T15:00:00Z')],
+    ['Primavera', new Date('2027-10-10T15:00:00Z')],
+]
 
 // Contador de contextos WebGL para verificar que las miniaturas comparten uno solo
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('glcount')) {
@@ -38,7 +47,10 @@ type Mode = 'ok' | 'fail'
 export default function ShopDemoClient() {
     const [gold, setGold] = useState(900)
     const [level, setLevel] = useState(5)
-    const [counts, setCounts] = useState<Record<string, number>>({ decor_paper_lantern: 2, decor_maneki: 1 })
+    const [counts, setCounts] = useState<Record<string, number>>({ decor_paper_lantern: 2, decor_maneki: 1, decor_momiji: 1 })
+    const [dateIdx, setDateIdx] = useState(0)
+    const [today] = useState(() => new Date())
+    const at = DATES[dateIdx][1] ?? today
     const [stored, setStored] = useState(1)
     const [mode, setMode] = useState<Mode>('ok')
 
@@ -46,6 +58,7 @@ export default function ShopDemoClient() {
     const onBuy = async (item: DecorItem): Promise<DecorBuyResult> => {
         await wait(400)
         if (mode === 'fail') return { ok: false, error: 'El mercader está ocupado. Probá de nuevo.' }
+        if (saleState(item, at) === 'ended') return { ok: false, error: 'Este objeto es de un evento que ya terminó' }
         if (level < item.requiredLevel) return { ok: false, error: 'Nivel insuficiente' }
         if (gold < item.price) return { ok: false, error: 'Oro insuficiente' }
         const total = Object.values(counts).reduce((a, b) => a + b, 0)
@@ -87,10 +100,11 @@ export default function ShopDemoClient() {
                     {mode === 'ok' ? 'Compra: éxito' : 'Compra: error'}
                 </DemoChip>
                 <DemoChip onClick={() => { setCounts({}); setStored(0) }}>Vaciar</DemoChip>
+                <DemoChip onClick={() => setDateIdx(i => (i + 1) % DATES.length)}>Fecha: {DATES[dateIdx][0]}</DemoChip>
             </div>
 
             <div className="p-6 pt-4">
-                <DecorShop gold={gold} level={level} ownedCounts={counts} storedCount={stored} onBuy={onBuy} />
+                <DecorShop gold={gold} level={level} ownedCounts={counts} storedCount={stored} onBuy={onBuy} now={DATES[dateIdx][1]} />
             </div>
         </main>
     )

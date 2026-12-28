@@ -59,3 +59,25 @@ test('texto de días que quedan', () => {
     assert.equal(daysLeftLabel(1), '¡Último día!')
     assert.equal(daysLeftLabel(5), 'Quedan 5 días')
 })
+
+test('saleState: siempre, a la venta o terminado', async () => {
+    const { saleState } = await import('../../lib/events/seasons.ts')
+    const { DECOR_BY_ID } = await import('../../lib/constants/decor.ts')
+    const now = at('2026-12-28T15:00:00Z')
+    assert.equal(saleState(DECOR_BY_ID.decor_bonsai, now), 'always')
+    assert.equal(saleState(DECOR_BY_ID.decor_kadomatsu, now), 'on_sale')
+    assert.equal(saleState(DECOR_BY_ID.decor_momiji, now), 'ended')
+})
+
+test('splitShop: franja de tiempo limitado y colección', async () => {
+    const { splitShop } = await import('../../lib/events/seasons.ts')
+    const { DECOR_ITEMS } = await import('../../lib/constants/decor.ts')
+    const now = at('2026-12-28T15:00:00Z')
+    const { limited, regular } = splitShop(DECOR_ITEMS, now, {})
+    assert.deepEqual(limited.map(l => [l.item.id, l.event.id, l.daysLeft]), [['decor_kadomatsu', 'new_year', 10], ['decor_furin', 'summer', 83]])
+    assert.ok(!regular.some(i => i.season), 'los de evento terminado que no tenés no aparecen')
+    assert.ok(regular.some(i => i.id === 'decor_bonsai'))
+    const owned = splitShop(DECOR_ITEMS, now, { decor_momiji: 1 })
+    assert.ok(owned.regular.some(i => i.id === 'decor_momiji'), 'el que ya tenés sigue en tu colección')
+    assert.ok(!owned.regular.some(i => i.id === 'decor_kadomatsu'), 'los activos van solo en la franja')
+})
