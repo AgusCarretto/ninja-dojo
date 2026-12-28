@@ -297,12 +297,15 @@ function NinjaWalker({ onBrain, awake, level, decor, editing, night, headbandCol
 }
 
 // La mascota: camina sobre el rastro del ninja (lib/island/pet-follow.ts)
-function PetWalker({ id, brain, awake, night, level }: {
+function PetWalker({ id, brain, awake, night, level, decor }: {
     id: PetId; brain: React.RefObject<Brain | null>; awake: boolean; night: boolean; level: number
+    decor: IslandItem[]
 }) {
     const pet = useRef<PetState | null>(null)
-    const ctx = useRef({ awake, night, level })
-    useEffect(() => { ctx.current = { awake, night, level } }, [awake, night, level])
+    // los mismos objetos que esquiva el ninja: para correrse a un costado o aparecer sin pisarlos
+    const obs = useMemo(() => obstaclesFrom(decor), [decor])
+    const ctx = useRef({ awake, night, level, obs })
+    useEffect(() => { ctx.current = { awake, night, level, obs } }, [awake, night, level, obs])
     useFrame((_, delta) => {
         const b = brain.current
         if (!b) return
@@ -476,7 +479,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />
-                {isPetId(petId) && <PetWalker key={petId} id={petId} brain={ninjaBrain} awake={streak > 0} night={night} level={ninjaLevel} />}
+                {isPetId(petId) && <PetWalker key={petId} id={petId} brain={ninjaBrain} awake={streak > 0} night={night} level={ninjaLevel} decor={decor ?? NO_DECOR} />}
                 {giftKey && onGiftOpen && !giftBusy && <GiftBox key={giftKey} delay={1.2} onOpen={onGiftOpen} onLand={onGiftLand} />}
                 <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}

@@ -60,8 +60,9 @@ test('no corta esquinas: va siempre por donde pasó el ninja', () => {
     const pts = [HOME, { x: -1.15, z: 2.2 }, { x: 1.2, z: 2.2 }, { x: 1.2, z: 3.2 }]
     let worst = 0
     let moved = false
-    walkNinja(pet, pts, (p) => {
-        if (dist(p, PET_HOME) > 0.05) moved = true
+    walkNinja(pet, pts, (p, n) => {
+        // al salir de casa puede dar un paso al costado para dejarlo pasar: se mide al seguirlo
+        if (dist(n, HOME) > 1) moved = true
         if (moved) worst = Math.max(worst, toPolyline(p, [PET_HOME, ...pts]))
     })
     assert.ok(moved)
@@ -82,11 +83,45 @@ test('mientras camina mira hacia donde va y anima el paso', () => {
     assert.ok(Math.abs(pet.yaw - Math.PI / 2) < 0.15, `yaw ${pet.yaw}`)
 })
 
-test('si el ninja aparece lejos de golpe, la mascota aparece con él', () => {
+test('si el ninja aparece lejos de golpe, la mascota aparece cerca de él, no encima', () => {
     const pet = createPet()
-    stepPet(pet, { x: 4, z: -3, y: 0, sitting: false }, DAY, 1 / 60)
-    assert.ok(dist(pet, { x: 4, z: -3 }) < 0.01)
+    const far = { x: 1.2, z: 2.2 }
+    stepPet(pet, { ...far, y: 0, sitting: false }, DAY, 1 / 60)
+    const d = dist(pet, far)
+    assert.ok(d > 0.3 && d < 0.8, `quedó a ${d}`)
+    assert.ok(walkable(pet.x, pet.z, 1, []))
+    assert.ok(segmentClear(pet, far, 1, []))
     assert.equal(pet.trail.length, 0)
+})
+
+test('si el ninja vuelve a casa de golpe, la mascota aparece en su lugar al lado del almohadón', () => {
+    const pet = createPet()
+    walkNinja(pet, [HOME, { x: -1.15, z: 2.2 }, { x: 1.2, z: 2.2 }])
+    stepPet(pet, { x: HOME.x, z: HOME.z, y: 0, sitting: true }, DAY, 1 / 60)
+    assert.ok(dist(pet, PET_HOME) < 0.01, `quedó en ${pet.x},${pet.z}`)
+    assert.equal(pet.trail.length, 0)
+})
+
+test('al salir de casa el ninja no le pasa por encima: le abre paso', () => {
+    const pet = createPet()
+    let closest = Infinity
+    walkNinja(pet, [HOME, { x: -1.15, z: 2.2 }], (p, n) => { closest = Math.min(closest, dist(p, n)) })
+    assert.ok(closest > 0.3, `pasó a ${closest}`)
+})
+
+test('ida y vuelta por el mismo camino: no atraviesa al ninja ni sigue hasta la vuelta', () => {
+    const pet = createPet()
+    const out = [HOME, { x: -1.15, z: 2.2 }, { x: 1.2, z: 2.2 }]
+    walkNinja(pet, out)
+    let closest = Infinity
+    let farthest = -Infinity
+    walkNinja(pet, [...out].reverse(), (p, n) => {
+        closest = Math.min(closest, dist(p, n))
+        farthest = Math.max(farthest, p.x)
+    })
+    assert.ok(closest > 0.3, `se le metió a ${closest}`)
+    // no sigue hasta la punta (x 1.2) para volver: da la vuelta con él
+    assert.ok(farthest < 1.2 - 0.3, `llegó hasta x ${farthest}`)
 })
 
 test('quieta: se sienta con el ninja, duerme sin racha o de noche, si no se queda parada', () => {
@@ -108,4 +143,27 @@ test('se despierta y lo sigue cuando el ninja se va', () => {
     assert.equal(pet.mode, 'sleep')
     walkNinja(pet, [HOME, { x: -1.15, z: 2.2 }], null, { ...DAY, night: true })
     assert.ok(dist(pet, PET_HOME) > 0.5)
+})
+
+test('paseando con el ninja de verdad: nunca se le mete adentro y el paso no tiembla', async () => {
+    const { createBrain, stepBrain } = await import('../../components/dojo3d/ninja-brain.ts')
+    let closest = Infinity
+    let toggles = 0
+    const seconds = 120
+    for (const seed of [2, 7, 8]) {
+        const b = createBrain(seed)
+        const pet = createPet()
+        const ctx = { level: 1, obs: [], awake: true, night: false, editing: false }
+        let prev = pet.mode
+        for (let f = 0; f < 60 * seconds; f++) {
+            stepBrain(b, ctx, 1 / 60)
+            stepPet(pet, { x: b.x, z: b.z, y: b.y, sitting: b.mode === 'sit' || b.mode === 'settle' }, DAY, 1 / 60)
+            if (b.mode === 'walk') closest = Math.min(closest, dist(pet, b))
+            if ((pet.mode === 'walk') !== (prev === 'walk')) toggles++
+            prev = pet.mode
+        }
+    }
+    assert.ok(closest > 0.2, `se le metió a ${closest}`)
+    // arrancar y frenar de verdad pasa unas pocas veces por minuto, no cuadro a cuadro
+    assert.ok(toggles / (3 * seconds / 60) < 20, `${toggles} cambios de paso`)
 })
