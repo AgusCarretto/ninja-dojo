@@ -28,7 +28,7 @@ import { dayPhase, landscapeGrade, themeForPhase, type DayPhase } from './day-cy
 import { NightContext } from './night-context'
 import { captureStore } from './capture-store'
 import { createBrain, stepBrain, tapBrain, type Brain } from './ninja-brain'
-import { HOME, obstaclesFrom } from '@/lib/island/ninja-walk'
+import { HOME, obstaclesFrom, walkLevel } from '@/lib/island/ninja-walk'
 import { POSTCARD, postcardPose } from '@/lib/share/postcard'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
@@ -383,6 +383,8 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
     )
     const [revealing, setRevealing] = useState<ZoneId | null>(null)
     const zones = useMemo(() => displayZoneStates(level, zoneQueue, revealing), [level, zoneQueue, revealing])
+    // el ninja no pisa islitas en cola ni la que está subiendo: espera a que termine su escena
+    const ninjaLevel = useMemo(() => walkLevel(level, displayZoneStates(level, zoneQueue, null)), [level, zoneQueue])
     const reveal = useMemo(() => (revealing ? { id: revealing, t: revealStore.t } : null), [revealing])
     const zoneDone = useCallback((id: ZoneId) => {
         setDoneIds(list => [...list, id])
@@ -425,7 +427,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                 </group>
                 <NinjaWalker
                     awake={streak > 0}
-                    level={level}
+                    level={ninjaLevel}
                     decor={decor ?? NO_DECOR}
                     editing={editing}
                     night={night}

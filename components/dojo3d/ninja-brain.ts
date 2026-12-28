@@ -36,6 +36,7 @@ export interface Brain {
     rand: () => number
     poiKey: string
     pois: Poi[]
+    obsKey: string | null  // objetos que tenía en cuenta el camino actual
 }
 
 const SPEED = 0.85
@@ -59,7 +60,7 @@ export function createBrain(seed: number): Brain {
         x: HOME.x, y: groundY(HOME.x, HOME.z, 1), z: HOME.z, yaw: HOME.yaw,
         stand: 0, phase: 0, speed: 0, lookYaw: 0,
         mode: 'sit', timer: 5 + rand() * 7, path: [], goingHome: false, face: null,
-        tapT: 0, tapYaw: 0, time: 0, rand, poiKey: '', pois: [],
+        tapT: 0, tapYaw: 0, time: 0, rand, poiKey: '', pois: [], obsKey: null,
     }
 }
 
@@ -88,6 +89,7 @@ function headHome(b: Brain, ctx: BrainCtx): void {
     const path = planPath(b, HOME, ctx.level, ctx.obs)
     if (path) {
         b.path = path
+        b.obsKey = obsKeyOf(ctx.obs)
         b.mode = 'walk'
         return
     }
@@ -106,12 +108,26 @@ function headSomewhere(b: Brain, ctx: BrainCtx): boolean {
         const path = planPath(b, p, ctx.level, ctx.obs)
         if (!path) continue
         b.path = path
+        b.obsKey = obsKeyOf(ctx.obs)
         b.goingHome = false
         b.face = { x: p.faceX, z: p.faceZ }
         b.mode = 'walk'
         return true
     }
     return false
+}
+
+const obsKeyOf = (obs: Obstacle[]) => obs.map(o => `${o.x.toFixed(2)},${o.z.toFixed(2)},${o.r}`).join(';')
+
+// mismo destino, camino nuevo
+function replanTo(b: Brain, ctx: BrainCtx): boolean {
+    const end = b.path[b.path.length - 1]
+    if (!end) return false
+    const path = planPath(b, end, ctx.level, ctx.obs)
+    if (!path) return false
+    b.path = path
+    b.obsKey = obsKeyOf(ctx.obs)
+    return true
 }
 
 const sitTime = (b: Brain, ctx: BrainCtx) => (ctx.night ? 25 + b.rand() * 20 : 10 + b.rand() * 12)
@@ -131,7 +147,9 @@ export function stepBrain(b: Brain, ctx: BrainCtx, rawDt: number): void {
             b.speed = 0
             b.yaw = turn(b.yaw, HOME.yaw, 6, dt)
             b.lookYaw = damp(b.lookYaw, 0, 3)
-            b.timer -= dt
+            // decorando o dormido no cuenta: al volver espera unos segundos (y no arma el mapa
+            // justo en la transición de la cámara)
+            b.timer = wantHome ? Math.max(b.timer, 3) : b.timer - dt
             if (!wantHome && b.timer <= 0) {
                 if (headSomewhere(b, ctx)) {
                     b.mode = 'rise'
@@ -148,6 +166,15 @@ export function stepBrain(b: Brain, ctx: BrainCtx, rawDt: number): void {
         }
         case 'walk': {
             if (wantHome && !b.goingHome) { headHome(b, ctx); break }
+            // cambiaron los objetos (pusieron o movieron uno): rearmar el camino desde donde está
+            const key = obsKeyOf(ctx.obs)
+            if (b.obsKey !== null && b.obsKey !== key) {
+                b.obsKey = key
+                if (b.goingHome) headHome(b, ctx)
+                else if (!replanTo(b, ctx)) headHome(b, ctx)
+                break
+            }
+            b.obsKey = key
             const target = b.path[0]
             if (!target) {
                 if (b.goingHome) { b.mode = 'settle'; b.timer = SETTLE }

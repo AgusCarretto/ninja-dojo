@@ -2,7 +2,7 @@
 // las islitas abiertas y sus puentes; nunca sobre piezas fijas, el fogón, objetos colocados
 // ni agua. Los caminos se arman con A* sobre una grilla y se alisan con tramos rectos.
 
-import { MAIN_LAND_R, ZONES, ZONE_LAND_MARGIN, type ZoneDef } from './zones.ts'
+import { MAIN_LAND_R, ZONES, ZONE_LAND_MARGIN, type ZoneDef, type ZoneId, type ZoneState } from './zones.ts'
 import { DECOR_BY_ID } from '../constants/decor.ts'
 import {
     DECK_RECT, HILL_SPOT, LANTERN_SPOTS, LANTERN_STRING, NOBORI_SPOT, PAGODA_SPOT, POND_SPOT, TORII_RECT, TREE_SPOTS,
@@ -40,6 +40,14 @@ export function obstaclesFrom(items: { item_id: string; x: number; z: number; pl
 }
 
 const openZones = (level: number) => ZONES.filter(z => level >= z.level)
+
+/** Nivel para caminar: no pasa de la primera islita que todavía se ve cerrada (su escena no se mostró) */
+export function walkLevel(level: number, shown: Record<ZoneId, ZoneState>): number {
+    for (const z of [...ZONES].sort((a, b) => a.level - b.level)) {
+        if (level >= z.level && shown[z.id] !== 'open') return z.level - 1
+    }
+    return level
+}
 
 const BRIDGE_LAND = 0.6        // el puente se pisa también un poco sobre cada orilla (une con la tierra)
 
@@ -106,30 +114,45 @@ export function segmentClear(a: Pt, b: Pt, level: number, obs: Obstacle[]): bool
 
 // ---------- grafo para A* ----------
 
-interface Graph { nodes: Pt[]; links: number[][] }
+interface Graph { nodes: Pt[]; links: number[][]; ok: boolean[] }
 const STEP = 0.35
 const LINK = 0.55
-const graphs = new Map<string, Graph>()
+const bases = new Map<string, Graph>()       // por islitas abiertas: el mapa fijo
+const withObs = new Map<string, Graph>()     // los dos últimos con objetos
 
-function buildGraph(level: number, obs: Obstacle[]): Graph {
-    const key = `${level}|${obs.map(o => `${o.x.toFixed(2)},${o.z.toFixed(2)},${o.r}`).join(';')}`
-    const hit = graphs.get(key)
+/** distancia de c al tramo a–b */
+function segDist(a: Pt, b: Pt, c: Pt): number {
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const len2 = dx * dx + dz * dz
+    const t = len2 ? Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / len2)) : 0
+    return Math.hypot(a.x + dx * t - c.x, a.z + dz * t - c.z)
+}
+
+// El mapa fijo (sin objetos) se arma una vez por islitas abiertas: es lo caro
+function baseGraph(level: number): Graph {
+    const open = openZones(level)
+    const key = open.map(z => z.id).join(',')
+    const hit = bases.get(key)
     if (hit) return hit
     const nodes: Pt[] = []
-    const reach = Math.max(MAIN_LAND_R, ...openZones(level).map(z => Math.hypot(z.center.x, z.center.z) + z.radius))
+    const lands = [{ x: 0, z: 0, r: MAIN_LAND_R }, ...open.map(z => ({ x: z.center.x, z: z.center.z, r: z.radius }))]
+    const reach = Math.max(...lands.map(l => Math.hypot(l.x, l.z) + l.r))
+    const nearLand = (x: number, z: number) => lands.some(l => Math.hypot(x - l.x, z - l.z) <= l.r + BRIDGE_LAND) ||
+        open.some(zone => onBridge(zone, x, z) !== null)
     for (let x = -reach; x <= reach; x += STEP) {
         for (let z = -reach; z <= reach; z += STEP) {
-            if (walkable(x, z, level, obs)) nodes.push({ x, z })
+            if (nearLand(x, z) && walkable(x, z, level, [])) nodes.push({ x, z })
         }
     }
     // nodos sobre cada puente (la grilla puede no caer justo encima)
-    for (const zone of openZones(level)) {
+    for (const zone of open) {
         const { from, to } = zone.bridge
         const len = Math.hypot(to.x - from.x, to.z - from.z)
         const n = Math.ceil(len / 0.3)
         for (let i = 0; i <= n; i++) {
             const p = { x: from.x + (to.x - from.x) * (i / n), z: from.z + (to.z - from.z) * (i / n) }
-            if (walkable(p.x, p.z, level, obs)) nodes.push(p)
+            if (walkable(p.x, p.z, level, [])) nodes.push(p)
         }
     }
     // vecinos por cercanía (hash espacial) unidos solo si el tramo es caminable
@@ -151,16 +174,32 @@ function buildGraph(level: number, obs: Obstacle[]): Graph {
                     if (j <= i) continue
                     const q = nodes[j]
                     if (Math.hypot(p.x - q.x, p.z - q.z) > LINK) continue
-                    if (!segmentClear(p, q, level, obs)) continue
+                    if (!segmentClear(p, q, level, [])) continue
                     links[i].push(j)
                     links[j].push(i)
                 }
             }
         }
     })
-    const graph = { nodes, links }
-    if (graphs.size > 24) graphs.clear()
-    graphs.set(key, graph)
+    const graph = { nodes, links, ok: nodes.map(() => true) }
+    bases.set(key, graph)
+    return graph
+}
+
+// Con objetos: el mismo mapa sin los nodos que pisan ni los tramos que los cruzan (barato)
+function buildGraph(level: number, obs: Obstacle[]): Graph {
+    const base = baseGraph(level)
+    if (!obs.length) return base
+    const key = `${openZones(level).length}|${obs.map(o => `${o.x.toFixed(2)},${o.z.toFixed(2)},${o.r}`).join(';')}`
+    const hit = withObs.get(key)
+    if (hit) return hit
+    const ok = base.nodes.map(p => !obs.some(o => Math.hypot(p.x - o.x, p.z - o.z) < o.r + NINJA_R))
+    const links = base.links.map((list, i) => ok[i]
+        ? list.filter(j => ok[j] && obs.every(o => segDist(base.nodes[i], base.nodes[j], o) >= o.r + NINJA_R))
+        : [])
+    const graph = { nodes: base.nodes, links, ok }
+    if (withObs.size >= 2) withObs.delete(withObs.keys().next().value!)
+    withObs.set(key, graph)
     return graph
 }
 
@@ -168,6 +207,7 @@ function nearestNode(g: Graph, p: Pt, level: number, obs: Obstacle[], needClear:
     let best = -1
     let bestD = Infinity
     g.nodes.forEach((n, i) => {
+        if (!g.ok[i]) return
         const d = Math.hypot(n.x - p.x, n.z - p.z)
         if (d >= bestD || d > 2) return
         if (needClear && !segmentClear(p, n, level, obs)) return
