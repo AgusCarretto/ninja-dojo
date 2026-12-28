@@ -17,6 +17,7 @@ import SpriteItem from '@/components/ui/SpriteItem'
 import DojoBackground from '@/components/dojo/DojoBackground'
 import DecorShop, { type Ally, type DecorBuyResult } from '@/components/shop/DecorShop'
 import { IslandIcon } from '@/components/shop/decor-ui'
+import { openedItems } from '@/lib/gifts'
 
 type Category = 'isla' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
 
@@ -61,7 +62,7 @@ export default function ShopPage() {
 
         const [{ data }, { data: islandRows }, { data: sent }, { data: received }] = await Promise.all([
             supabase.from('profiles').select('*').eq('id', user.id).single(),
-            supabase.from('island_items').select('id, item_id, placed').eq('user_id', user.id),
+            supabase.from('island_items').select('id, item_id, placed, gift_opened').eq('user_id', user.id),
             // aliados (para regalar): puedo ser el que mandó la solicitud o el que la aceptó
             supabase.from('friendships').select('other:profiles!receiver_id (id, username, level, avatar_url)').eq('sender_id', user.id).eq('status', 'accepted'),
             supabase.from('friendships').select('other:profiles!sender_id (id, username, level, avatar_url)').eq('receiver_id', user.id).eq('status', 'accepted'),
@@ -79,7 +80,8 @@ export default function ShopPage() {
         if (islandRows) {
             const counts: Record<string, number> = {}
             let stored = 0
-            for (const row of islandRows as { item_id: string; placed: boolean }[]) {
+            // un regalo sin abrir no se cuenta: que la caja sea sorpresa
+            for (const row of openedItems(islandRows as { item_id: string; placed: boolean; gift_opened: boolean }[])) {
                 counts[row.item_id] = (counts[row.item_id] ?? 0) + 1
                 if (!row.placed) stored++
             }

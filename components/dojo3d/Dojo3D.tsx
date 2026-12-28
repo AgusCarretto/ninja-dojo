@@ -214,6 +214,9 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
         onGiftOpened?.(gift.id)
     }
     const giftItem = giftCard ? DECOR_BY_ID[giftCard.itemId] : undefined
+    // el aviso sale cuando la caja ya cayó (si la escena la hace esperar, no se avisa antes)
+    const [giftLanded, setGiftLanded] = useState<string | null>(null)
+    const handleGiftLand = () => { if (gift) setGiftLanded(gift.id) }
 
     const handleNinjaTap = () => {
         playGong()
@@ -248,6 +251,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         events={shownEvents}
                         giftKey={giftDropping ? gift.id : null}
                         onGiftOpen={handleGiftOpen}
+                        onGiftLand={handleGiftLand}
                     />
                     {editing && editor && (
                         <EditorHud
@@ -396,12 +400,13 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                     <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Foto</span>
                 </button>
             )}
-            {giftDropping && (
-                <div className="absolute inset-x-0 top-[104px] z-20 flex justify-center px-6">
+            {giftDropping && giftLanded === gift.id && (
+                // debajo de los carteles de evento (pueden ser dos)
+                <div className="absolute inset-x-0 top-[136px] z-20 flex justify-center px-6">
                     <button
                         type="button"
                         onClick={() => { cameraStore.focusHome(); sfx.tick() }}
-                        className="animate-[streakPop_0.5s_ease-out_1.4s_both] flex items-center gap-2 rounded-full border border-pink-300/50 bg-black/65 px-4 py-2 text-sm font-black text-white shadow-[0_0_30px_rgba(244,114,182,0.4)] backdrop-blur-md active:scale-95 transition-transform"
+                        className="animate-[streakPop_0.5s_ease-out] flex items-center gap-2 rounded-full border border-pink-300/50 bg-black/65 px-4 py-2 text-sm font-black text-white shadow-[0_0_30px_rgba(244,114,182,0.4)] backdrop-blur-md active:scale-95 transition-transform"
                     >
                         <span className="text-lg leading-none">🎁</span>
                         ¡Te llegó un regalo! Tocá la caja

@@ -26,12 +26,19 @@ interface GiftRow {
     giver?: { username: string | null } | null
 }
 
-/** Regalos sin abrir, del más viejo al más nuevo (se abren de a uno) */
+/** Regalos sin abrir, del más viejo al más nuevo (se abren de a uno).
+ *  Sin gift_from (el que regaló borró su cuenta) igual se abre: "Un aliado" */
 export function pendingGifts(items: GiftRow[]): PendingGift[] {
     return items
-        .filter(i => i.gift_from && i.gift_opened === false)
+        .filter(i => i.gift_opened === false)
         .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
         .map(i => ({ id: i.id, itemId: i.item_id, from: i.giver?.username ?? null }))
+}
+
+/** Lo que ya es del dueño a la vista: un regalo sin abrir no se muestra ni se cuenta
+ *  (en la isla, el editor y la tienda) hasta que abre la caja */
+export function openedItems<T extends { gift_opened?: boolean }>(items: T[]): T[] {
+    return items.filter(i => i.gift_opened !== false)
 }
 
 /** Lo que impide regalar este objeto (mismos textos que el servidor) o null */

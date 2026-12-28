@@ -13,7 +13,7 @@ import { seenMemory } from '@/lib/seen-memory'
 import LevelUpModal from '@/components/dojo/LevelUpModal'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { IslandProgress } from '@/lib/island/progress'
-import { pendingGifts } from '@/lib/gifts'
+import { openedItems, pendingGifts } from '@/lib/gifts'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
 
 interface DojoRoomProps {
@@ -64,7 +64,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
     }
     // Regalos de aliados sin abrir: cae una caja por vez; hasta abrirla el objeto no aparece
     const [gifts, setGifts] = useState(() => (isSelf ? pendingGifts(initialDecor) : []))
-    const shownDecor = useMemo(() => decor.filter(i => i.gift_opened !== false), [decor])
+    const shownDecor = useMemo(() => openedItems(decor), [decor])
     const onGiftOpened = (id: string) => {
         setDecor(list => list.map(i => (i.id === id ? { ...i, gift_opened: true } : i)))
         setGifts(list => list.filter(g => g.id !== id))

@@ -7,7 +7,7 @@ import useSound from 'use-sound'
 import { Flame, Sparkles, Mountain, Swords } from 'lucide-react'
 import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import type { IslandItem } from '@/lib/constants/decor'
-import { pendingGifts } from '@/lib/gifts'
+import { openedItems, pendingGifts } from '@/lib/gifts'
 import type { IslandProgress } from '@/lib/island/progress'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
@@ -92,7 +92,7 @@ export default function DemoClient() {
 
     // Regalos de prueba: caen en la isla como si los mandara un aliado
     const gifts = useMemo(() => pendingGifts(decor), [decor])
-    const shownDecor = useMemo(() => decor.filter(i => i.gift_opened !== false), [decor])
+    const shownDecor = useMemo(() => openedItems(decor), [decor])
     const sendGift = () => setDecor(list => {
         const n = list.filter(i => i.gift_from).length
         const ids = ['decor_furin', 'decor_maneki', 'decor_kadomatsu', 'decor_bell']

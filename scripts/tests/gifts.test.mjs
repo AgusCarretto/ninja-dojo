@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { withArticle, giftMessage, pendingGifts, giftBlocker, GIFTS_PER_DAY } from '../../lib/gifts.ts'
+import { withArticle, giftMessage, pendingGifts, openedItems, giftBlocker, GIFTS_PER_DAY } from '../../lib/gifts.ts'
 import { DECOR_BY_ID } from '../../lib/constants/decor.ts'
 
 const now = new Date('2026-12-28T15:00:00Z')
@@ -37,4 +37,19 @@ test('qué impide regalar (igual que el servidor)', () => {
     assert.equal(giftBlocker(DECOR_BY_ID.decor_momiji, ok), 'Este objeto es de un evento que ya terminó')
     assert.equal(giftBlocker(DECOR_BY_ID.decor_kadomatsu, ok), null)
     assert.equal(GIFTS_PER_DAY, 5)
+})
+
+test('un regalo sin abrir de una cuenta borrada sigue esperando (de "Un aliado")', () => {
+    const items = [{ id: 'g', item_id: 'decor_bell', gift_from: null, gift_opened: false, created_at: '2026-12-28T10:00:00Z', giver: null }]
+    assert.deepEqual(pendingGifts(items), [{ id: 'g', itemId: 'decor_bell', from: null }])
+})
+
+test('openedItems: los regalos sin abrir no se ven ni se cuentan', () => {
+    const items = [
+        { id: 'a', item_id: 'decor_bell' },
+        { id: 'b', item_id: 'decor_bell', gift_from: 'x', gift_opened: true },
+        { id: 'c', item_id: 'decor_bell', gift_from: 'x', gift_opened: false },
+        { id: 'd', item_id: 'decor_bell', gift_from: null, gift_opened: false },
+    ]
+    assert.deepEqual(openedItems(items).map(i => i.id), ['a', 'b'])
 })

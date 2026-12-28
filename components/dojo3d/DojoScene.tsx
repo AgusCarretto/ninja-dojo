@@ -61,6 +61,7 @@ export interface DojoSceneProps {
     events?: EventId[]          // eventos de temporada (demo); sin dato: los de hoy
     giftKey?: string | null     // regalo de un aliado esperando: cae una caja para abrir
     onGiftOpen?: () => void     // se abrió la caja (terminó la animación)
+    onGiftLand?: () => void     // la caja ya está en el pasto (recién ahí se avisa)
 }
 
 const hourNow = () => {
@@ -357,7 +358,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events, giftKey = null, onGiftOpen }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events, giftKey = null, onGiftOpen, onGiftLand }: DojoSceneProps) {
     // día y noche: la hora del celu (se revisa cada minuto) salvo que la demo fuerce una fase
     const [clockPhase, setClockPhase] = useState<DayPhase>(() => dayPhase(hourNow()))
     useEffect(() => {
@@ -403,6 +404,8 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
     const { pending, done } = useNewSlots(celebrate ? ownerId : undefined, states, { celebrateFirstLoad, known: progressKnown })
     const isolate = useMemo(() => pending.filter(id => states[id] === 'awake'), [pending, states])
     const current = holdCelebrations || zoneQueue.length > 0 ? null : (pending[0] ?? null)
+    // la caja de regalo espera a que terminen las escenas de zona y las piezas nuevas
+    const giftBusy = pending.length > 0 || zoneQueue.length > 0 || revealing !== null
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
     const intensity = getFlameIntensity(streak)
     const [dpr, setDpr] = useState(1.75)
@@ -444,7 +447,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />
-                {giftKey && onGiftOpen && <GiftBox key={giftKey} delay={1.2} onOpen={onGiftOpen} />}
+                {giftKey && onGiftOpen && !giftBusy && <GiftBox key={giftKey} delay={1.2} onOpen={onGiftOpen} onLand={onGiftLand} />}
                 <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>

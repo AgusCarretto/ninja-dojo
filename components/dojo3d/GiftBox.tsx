@@ -54,7 +54,7 @@ function getRes(): Res {
 
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t)
 
-export default function GiftBox({ onOpen, delay = 0 }: { onOpen: () => void; delay?: number }) {
+export default function GiftBox({ onOpen, onLand, delay = 0 }: { onOpen: () => void; onLand?: () => void; delay?: number }) {
     const res = getRes()
     const box = useRef<THREE.Group>(null)
     const lid = useRef<THREE.Group>(null)
@@ -86,7 +86,7 @@ export default function GiftBox({ onOpen, delay = 0 }: { onOpen: () => void; del
             let y = 5 * (1 - f * f)
             let squash = 1
             if (f >= 1) {
-                if (!s.landed) { s.landed = true; sfx.place() }
+                if (!s.landed) { s.landed = true; sfx.place(); onLand?.() }
                 const b = s.t - FALL
                 y = Math.max(0, Math.sin(Math.min(b, 0.55) / 0.55 * Math.PI) * 0.22 * Math.exp(-b * 2))
                 squash = 1 - Math.exp(-b * 7) * Math.cos(b * 18) * 0.18
