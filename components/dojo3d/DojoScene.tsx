@@ -24,6 +24,8 @@ import { displayZoneStates } from '@/lib/island/zone-reveal'
 import Archipelago from './zones/Archipelago'
 import ZoneUnlockDirector from './zones/ZoneUnlockDirector'
 import { revealStore } from './zones/reveal-store'
+import { dayPhase, landscapeGrade, themeForPhase, type DayPhase } from './day-cycle'
+import { NightContext } from './night-context'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
@@ -47,6 +49,12 @@ export interface DojoSceneProps {
     zonesSeen?: number | null   // nivel de la última zona festejada (null = no festejar zonas)
     onZoneSeen?: (level: number) => void  // terminó (o se saltó) la escena de una zona
     holdCelebrations?: boolean  // hay otro festejo en pantalla (modal de nivel): esperar
+    phase?: DayPhase            // fuerza la fase del día (demo); sin dato: la hora del celu
+}
+
+const hourNow = () => {
+    const d = new Date()
+    return d.getHours() + d.getMinutes() / 60
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -256,8 +264,18 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false }: DojoSceneProps) {
-    const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase }: DojoSceneProps) {
+    // día y noche: la hora del celu (se revisa cada minuto) salvo que la demo fuerce una fase
+    const [clockPhase, setClockPhase] = useState<DayPhase>(() => dayPhase(hourNow()))
+    useEffect(() => {
+        const id = setInterval(() => setClockPhase(dayPhase(hourNow())), 60_000)
+        return () => clearInterval(id)
+    }, [])
+    const ph = phase ?? clockPhase
+    const { theme: baseTheme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
+    const theme = useMemo(() => themeForPhase(baseTheme, variant, ph), [baseTheme, variant, ph])
+    const grade = useMemo(() => landscapeGrade(variant, ph), [variant, ph])
+    const night = theme.stars > 0
     // por clave: un router.refresh() trae un objeto nuevo con el mismo progreso y no debe rearmar la isla
     const pkey = progressKey(progress)
     const states = useMemo(() => {
@@ -303,11 +321,12 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
         >
             <ReadySignal onReady={onReady} />
             <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.75)} />
-            <fog key={variant} attach="fog" args={[theme.fog, theme.fogNear, theme.fogFar]} />
+            <fog key={`${variant}-${ph}`} attach="fog" args={[theme.fog, theme.fogNear, theme.fogFar]} />
             <CameraRig editing={editing} />
             <Lights theme={theme} />
             <Sky theme={theme} />
-            <Landscape variant={variant} theme={theme} />
+            <Landscape variant={variant} theme={theme} grade={grade} />
+            <NightContext.Provider value={night}>
             <Floating>
                 <Island key={variant} theme={theme} states={states} isolate={isolate} />
                 <IslandProps variant={variant} theme={theme} states={states} isolate={isolate} />
@@ -327,6 +346,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                 <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>
+            </NightContext.Provider>
             <Particles theme={theme} />
         </Canvas>
     )

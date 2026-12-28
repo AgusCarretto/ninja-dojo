@@ -9,6 +9,10 @@ import { getSoftTexture, makeRandom } from './textures'
 
 // Dónde está el resplandor del cielo según el tema (sol, luna o volcán)
 export function getGlow(theme: SceneTheme): { dir: THREE.Vector3; color: string; strength: number } {
+    if (theme.celestialPos && theme.celestial !== 'none') {
+        const dir = new THREE.Vector3(...theme.celestialPos).normalize()
+        return { dir, color: theme.celestialColor, strength: theme.celestial === 'sun' ? 0.9 : 0.25 }
+    }
     if (theme.celestial === 'sun') return { dir: new THREE.Vector3(-5, 6, -55).normalize(), color: theme.celestialColor, strength: 0.9 }
     if (theme.celestial === 'moon') return { dir: new THREE.Vector3(5.5, 9, -50).normalize(), color: theme.celestialColor, strength: 0.25 }
     return { dir: new THREE.Vector3(0, 0.02, -1).normalize(), color: '#ff5a1a', strength: 0.7 }
@@ -143,7 +147,7 @@ function Celestial({ theme }: { theme: SceneTheme }) {
     const halo = useRef<THREE.Sprite>(null)
     const texture = getSoftTexture()
     const isMoon = theme.celestial === 'moon'
-    const position: [number, number, number] = isMoon ? [5.5, 9, -50] : [-5, 6, -55]
+    const position: [number, number, number] = theme.celestialPos ?? (isMoon ? [5.5, 9, -50] : [-5, 6, -55])
     const size = isMoon ? 3.2 : 5
 
     useFrame((state) => {
@@ -241,7 +245,7 @@ export default function Sky({ theme }: { theme: SceneTheme }) {
             <SkyDome theme={theme} />
             {theme.stars > 0 && <Stars count={theme.stars} />}
             <Celestial theme={theme} />
-            <Mist color={theme.mist ? '#e8e0ea' : theme.fog} dense={theme.mist} />
+            <Mist color={theme.mistColor ?? (theme.mist ? '#e8e0ea' : theme.fog)} dense={theme.mist} />
         </>
     )
 }

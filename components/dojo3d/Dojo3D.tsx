@@ -15,6 +15,7 @@ import { ISLAND_LADDER, lockLabel, type IslandProgress, type SlotId } from '@/li
 import { zoneById, zoneLockLabel, type ZoneId } from '@/lib/island/zones'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
 import { revealStore } from './zones/reveal-store'
+import type { DayPhase } from './day-cycle'
 
 export type { IslandEditorCallbacks }
 
@@ -95,9 +96,10 @@ export interface Dojo3DProps {
     zonesSeen?: number | null            // última zona festejada (null = sin escenas de zona)
     onZoneSeen?: (level: number) => void // terminó la escena de una zona
     holdCelebrations?: boolean           // otro festejo en pantalla: las escenas esperan
+    phase?: DayPhase                     // fuerza la fase del día (demo)
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase }: Dojo3DProps) {
     const reveal = useSyncExternalStore(revealStore.subscribe, revealStore.getSnapshot, revealStore.getServerSnapshot)
     const bannerZone = reveal.banner ? zoneById(reveal.banner) : null
     const [editing, setEditing] = useState(!!editor && startEditing)
@@ -195,6 +197,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         zonesSeen={zonesSeen}
                         onZoneSeen={onZoneSeen}
                         holdCelebrations={holdCelebrations}
+                        phase={phase}
                     />
                     {editing && editor && (
                         <EditorHud

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { BgVariant, SceneTheme } from './theme'
+import { gradeRgb, type Grade } from './day-cycle'
 import { makeRandom } from './textures'
 import {
     FacetBuilder, addBamboo, addCloud, addHouse, addIslet, addPagoda, addPeak, addPillar, addPine, addRidge,
@@ -21,6 +22,7 @@ import {
 export interface LandscapeProps {
     variant: BgVariant
     theme: SceneTheme
+    grade?: Grade | null  // día/noche: tiñe todo el paisaje lejano
 }
 
 // ---------- tipos internos ----------
@@ -722,8 +724,12 @@ function build(variant: BgVariant, theme: SceneTheme): Built {
 // recorrido de la bandada: cruza de izquierda a derecha detrás de la isla
 const FLOCK_PERIOD = 64
 
-function LandscapeScene({ variant, theme }: LandscapeProps) {
-    const b = useMemo(() => build(variant, theme), [variant, theme])
+function LandscapeScene({ variant, theme, grade = null }: LandscapeProps) {
+    const b = useMemo(() => {
+        const built = build(variant, theme)
+        if (grade) applyGrade(built, grade)
+        return built
+    }, [variant, theme, grade])
 
     useEffect(() => () => {
         b.terrain.dispose()
@@ -783,7 +789,37 @@ function LandscapeScene({ variant, theme }: LandscapeProps) {
     )
 }
 
-export default function Landscape({ variant, theme }: LandscapeProps) {
+const LIGHT_UNIFORMS = new Set(['uSun', 'uSky', 'uGround'])
+
+// Tiñe colores de vértices y colores de los shaders (cada Color una sola vez: hay compartidos)
+function applyGrade(b: Built, g: Grade) {
+    const geos = [b.terrain, b.clouds, ...b.extras.map(e => e.geo)]
+    for (const geo of geos) {
+        const attr = geo.getAttribute('aColor') as THREE.BufferAttribute | undefined
+        if (!attr) continue
+        const rgb = [0, 0, 0]
+        for (let i = 0; i < attr.count; i++) {
+            rgb[0] = attr.getX(i); rgb[1] = attr.getY(i); rgb[2] = attr.getZ(i)
+            gradeRgb(rgb, g)
+            attr.setXYZ(i, rgb[0], rgb[1], rgb[2])
+        }
+        attr.needsUpdate = true
+    }
+    const seen = new Set<THREE.Color>()
+    for (const mat of [b.terrainMat, b.cloudMat, b.seaMat, ...b.extras.map(e => e.mat)]) {
+        for (const [name, u] of Object.entries(mat.uniforms)) {
+            // las luces del relieve no: los vértices ya están teñidos (sería oscurecer dos veces)
+            if (LIGHT_UNIFORMS.has(name)) continue
+            const c = u.value as THREE.Color
+            if (!c || !(c as { isColor?: boolean }).isColor || seen.has(c)) continue
+            seen.add(c)
+            const rgb = gradeRgb([c.r, c.g, c.b], g)
+            c.setRGB(rgb[0], rgb[1], rgb[2])
+        }
+    }
+}
+
+export default function Landscape({ variant, theme, grade = null }: LandscapeProps) {
     // key: al cambiar de fondo se arma todo de nuevo (y se libera lo anterior)
-    return <LandscapeScene key={variant} variant={variant} theme={theme} />
+    return <LandscapeScene key={variant} variant={variant} theme={theme} grade={grade} />
 }

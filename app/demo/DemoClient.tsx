@@ -11,6 +11,7 @@ import type { IslandProgress } from '@/lib/island/progress'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
 import { useSoundContext } from '@/components/ui/SoundContext'
+import { DAY_PHASES, PHASE_LABEL, type DayPhase } from '@/components/dojo3d/day-cycle'
 
 const BACKGROUNDS = SHOP_ITEMS.filter(i => i.type === 'background')
 const FLAMES = SHOP_ITEMS.filter(i => i.type === 'flame')
@@ -30,6 +31,8 @@ const DEMO_DECOR: IslandItem[] = [
     { id: 'd11', item_id: 'decor_koinobori', x: 0, z: 0, rot: 0, placed: false },
     { id: 'd12', item_id: 'decor_chest', x: 0, z: 0, rot: 0, placed: false },
 ]
+
+const PHASE_EMOJI: Record<DayPhase, string> = { morning: '🌅', day: '☀️', dusk: '🌇', night: '🌙' }
 
 const STREAK_PRESETS = [
     { value: 0, label: 'Apagado' },
@@ -67,6 +70,7 @@ export default function DemoClient() {
         [level, best, streak],
     )
     const [background, setBackground] = useState('bg_mountain')
+    const [phase, setPhase] = useState<DayPhase | undefined>(undefined)
     const [flame, setFlame] = useState<string | undefined>(undefined)
     const { isMuted } = useSoundContext()
     const [playGong] = useSound('/sounds/gong.mp3', { volume: 0.4, soundEnabled: !isMuted })
@@ -104,7 +108,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} phase={phase} />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>
@@ -172,6 +176,21 @@ export default function DemoClient() {
                         {BACKGROUNDS.map(bg => (
                             <Chip key={bg.id} active={background === bg.id} onClick={() => setBackground(bg.id)}>
                                 <span className="mr-1">{bg.image}</span>{bg.name}
+                            </Chip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/50">Hora del día</h2>
+                        <span className="text-[11px] font-bold text-white/40">Amanecer y Niebla cambian con la hora</span>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+                        <Chip active={!phase} onClick={() => setPhase(undefined)}>🕒 La de ahora</Chip>
+                        {DAY_PHASES.map(p => (
+                            <Chip key={p} active={phase === p} onClick={() => setPhase(p)}>
+                                <span className="mr-1">{PHASE_EMOJI[p]}</span>{PHASE_LABEL[p]}
                             </Chip>
                         ))}
                     </div>

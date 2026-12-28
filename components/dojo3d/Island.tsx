@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { SceneTheme } from './theme'
@@ -9,6 +9,7 @@ import { ISLAND_RADIUS, ISLAND_SEGMENTS, TREE_SPOTS, isOccupied } from './layout
 import StaticBatch from './StaticBatch'
 import type { SlotId, SlotState } from '@/lib/island/progress'
 import { SlotDrop } from './SlotDrop'
+import { NightContext } from './night-context'
 
 // Altura de la superficie de la tarima: el fuego y el ninja se apoyan acá.
 export const DECK_TOP = 0.22
@@ -201,12 +202,14 @@ function Torii({ theme }: { theme: SceneTheme }) {
 export function StoneLantern({ position, lit = true }: { position: [number, number, number]; lit?: boolean }) {
     const light = useRef<THREE.MeshStandardMaterial>(null)
     const halo = useRef<THREE.Sprite>(null)
+    const night = useContext(NightContext)
     const seed = position[0] * 3.1
+    const haloSize = night ? 2.1 : 1.1
     useFrame((state) => {
         const t = state.clock.elapsedTime
         const f = 0.85 + Math.sin(t * 7 + seed) * 0.08 + Math.sin(t * 13.3 + seed) * 0.05
         if (light.current) light.current.emissiveIntensity = 2.2 * f
-        if (halo.current) halo.current.scale.setScalar(1.1 * f)
+        if (halo.current) halo.current.scale.setScalar(haloSize * f)
     })
     const stone = <meshStandardMaterial color="#8d8794" flatShading roughness={0.95} />
     return (
@@ -246,8 +249,15 @@ export function StoneLantern({ position, lit = true }: { position: [number, numb
             </mesh>
             {lit && (
                 <sprite ref={halo} position={[0, 0.93, 0]}>
-                    <spriteMaterial map={getSoftTexture()} color="#ffb060" transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} />
+                    <spriteMaterial map={getSoftTexture()} color="#ffb060" transparent opacity={night ? 0.8 : 0.55} depthWrite={false} blending={THREE.AdditiveBlending} />
                 </sprite>
+            )}
+            {/* de noche: charco de luz cálida en el pasto */}
+            {lit && night && (
+                <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+                    <planeGeometry args={[2.4, 2.4]} />
+                    <meshBasicMaterial map={getSoftTexture()} color="#ff9a40" transparent opacity={0.45} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+                </mesh>
             )}
         </group>
     )
