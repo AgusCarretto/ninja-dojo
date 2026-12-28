@@ -25,10 +25,15 @@ export function isRepeating(t: Pick<Task, 'repeat_days'>): boolean {
     return Array.isArray(t.repeat_days) && t.repeat_days.length > 0
 }
 
+export interface DoneRow {
+    task: Task          // lo cumplido (la misión de una vez o la copia de la diaria)
+    daily: Task | null  // la diaria abierta de la que es copia: para poder editarla o quitarla
+}
+
 export interface Board {
     pending: Task[]     // para hoy
     later: Task[]       // diarias que hoy no tocan
-    doneToday: Task[]   // cumplidas hoy (incluye las copias de las diarias)
+    doneToday: DoneRow[] // cumplidas hoy (incluye las copias de las diarias)
     progress: { done: number; total: number; complete: boolean }
 }
 
@@ -39,17 +44,23 @@ export function boardFor(open: Task[], done: Task[], today: string): Board {
     const dow = isoDow(today)
     const pending: Task[] = []
     const later: Task[] = []
+    const doneDailies = new Map<string, Task>()
     for (const t of open) {
         if (t.is_completed) continue
         if (!isRepeating(t)) { pending.push(t); continue }
         if (!t.repeat_days!.includes(dow)) later.push(t)
         else if (t.last_done_on !== today) pending.push(t)
+        else doneDailies.set(t.id, t)
     }
     pending.sort(byBossThenNew)
     later.sort(byBossThenNew)
-    const doneToday = done
+    const doneToday: DoneRow[] = done
         .filter(t => t.is_completed && t.completed_at && localDay(new Date(t.completed_at)) === today)
         .sort((a, b) => b.completed_at!.localeCompare(a.completed_at!))
+        .map(t => ({ task: t, daily: (t.repeat_of && doneDailies.get(t.repeat_of)) || null }))
+    // una diaria cumplida hoy cuya copia no vino igual se muestra (si no, no se podría editar)
+    const shown = new Set(doneToday.map(r => r.daily?.id))
+    for (const d of doneDailies.values()) if (!shown.has(d.id)) doneToday.push({ task: d, daily: d })
     const total = pending.length + doneToday.length
     return {
         pending, later, doneToday,
@@ -88,4 +99,23 @@ export function nextDay(days: number[] | null | undefined, today: string): numbe
         if (days.includes(d)) return d
     }
     return null
+}
+
+const WEEKDAY_NAME = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
+
+/** Aviso al cumplir una diaria: cuándo vuelve al tablón */
+export function returnsLabel(days: number[] | null | undefined, today: string): string | null {
+    const next = nextDay(days, today)
+    if (next === null) return null
+    const dow = isoDow(today)
+    if (next === (dow % 7) + 1) return 'Vuelve mañana al tablón'
+    if (next === dow) return `Vuelve el ${WEEKDAY_NAME[next - 1]} que viene`
+    return `Vuelve el ${WEEKDAY_NAME[next - 1]} al tablón`
+}
+
+/** Inclinación fija de cada pergamino (por su id): no salta cuando se cumple otro */
+export function tiltFor(id: string): number {
+    let h = 0
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+    return ((((h % 9) + 9) % 9) - 4) * 0.2
 }

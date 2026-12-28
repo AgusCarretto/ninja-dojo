@@ -4,13 +4,15 @@ import { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Sword, Book, Zap, Brain, Users, Layers, ChevronDown, Check, Plus, Repeat } from 'lucide-react'
+import { Sword, Book, Zap, Brain, Users, Layers, ChevronDown, Check, Plus, Repeat, Pencil, Trash2 } from 'lucide-react'
 import TaskItem, { type CompleteTaskResult } from './TaskItem'
+import NewTaskModal from './NewTaskModal'
+import DeleteAlert from './DeleteAlert'
 import DayProgress from '@/components/missions/DayProgress'
 import { createClient } from '@/lib/supabase'
 import { getSessionUser } from '@/lib/session-user'
 import { tutorial } from '@/lib/tutorial'
-import { boardFor, nextDay, EVERY_DAY, TEMPLATES, type Template } from '@/lib/missions/board'
+import { boardFor, nextDay, tiltFor, EVERY_DAY, TEMPLATES, type DoneRow, type Template } from '@/lib/missions/board'
 import { useLocalDay } from '@/lib/missions/use-local-day'
 import type { Task } from '@/lib/types'
 
@@ -32,8 +34,6 @@ const WOOD = [
     'repeating-linear-gradient(90deg, rgba(255,255,255,0.022) 0 1px, transparent 1px 7px, rgba(0,0,0,0.04) 7px 9px, transparent 9px 15px)',
     'radial-gradient(140% 90% at 30% 0%, #7a4e2d 0%, #5d3a20 55%, #432815 100%)',
 ].join(', ')
-
-const TILTS = [-0.7, 0.5, -0.3, 0.8, -0.5, 0.3]
 
 interface MissionBoardProps {
     initialTasks: Task[]          // abiertas (de una vez y diarias)
@@ -97,8 +97,8 @@ export default function MissionBoard({ initialTasks, doneTasks = [], petIcon, co
                 <BoardLabel>Para hoy{pending.length > 0 ? ` · ${pending.length}` : ''}</BoardLabel>
 
                 <AnimatePresence mode="popLayout">
-                    {pending.map((task, i) => (
-                        <TaskItem key={task.id} task={task} tilt={TILTS[i % TILTS.length]} completeTask={completeTask} />
+                    {pending.map(task => (
+                        <TaskItem key={task.id} task={task} tilt={tiltFor(task.id)} completeTask={completeTask} />
                     ))}
                 </AnimatePresence>
 
@@ -111,33 +111,73 @@ export default function MissionBoard({ initialTasks, doneTasks = [], petIcon, co
                 {board.doneToday.length > 0 && (
                     <Fold title={`Hechas hoy · ${board.doneToday.length}`}>
                         <ul className="space-y-1.5">
-                            {board.doneToday.map(t => (
-                                <li key={t.id} className="flex items-center gap-2.5 rounded-lg bg-[#24160b]/90 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,210,150,0.06)]">
-                                    <span className="flex h-6 w-6 flex-shrink-0 -rotate-6 items-center justify-center rounded bg-red-700 text-[#fde9d0]">
-                                        <Check size={14} strokeWidth={4} />
-                                    </span>
-                                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-amber-100/70">
-                                        <span className="relative">
-                                            {t.title}
-                                            <span aria-hidden className="absolute left-0 right-0 top-1/2 h-[1.5px] bg-red-500/70" />
-                                        </span>
-                                    </span>
-                                    {t.repeat_of && <Repeat size={12} className="flex-shrink-0 text-amber-200/50" aria-label="Diaria" />}
-                                </li>
-                            ))}
+                            {board.doneToday.map(row => <DoneItem key={row.task.id} row={row} />)}
                         </ul>
                     </Fold>
                 )}
 
                 {later.length > 0 && (
                     <Fold title={`Otros días · ${later.length}`}>
-                        {later.map((task, i) => (
-                            <TaskItem key={task.id} task={task} tilt={TILTS[(i + 3) % TILTS.length]} restDay={nextDay(task.repeat_days, today)} />
+                        {later.map(task => (
+                            <TaskItem key={task.id} task={task} tilt={tiltFor(task.id)} restDay={nextDay(task.repeat_days, today)} />
                         ))}
                     </Fold>
                 )}
             </div>
         </div>
+    )
+}
+
+// Una cumplida de hoy. Si es de una diaria, la diaria se puede editar o quitar desde acá
+// (hasta mañana no está en "Para hoy")
+function DoneItem({ row }: { row: DoneRow }) {
+    const [editing, setEditing] = useState(false)
+    const [deleting, setDeleting] = useState(false)
+    const router = useRouter()
+    const supabase = createClient()
+    const { task, daily } = row
+
+    const remove = async () => {
+        if (!daily) return
+        const { error } = await supabase.from('tasks').delete().eq('id', daily.id)
+        if (error) toast.error('No se pudo quitar la diaria')
+        else {
+            toast.info('Diaria quitada del tablón')
+            router.refresh()
+        }
+    }
+
+    return (
+        <li className="flex items-center gap-2.5 rounded-lg bg-[#24160b]/90 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,210,150,0.06)]">
+            <span className="flex h-6 w-6 flex-shrink-0 -rotate-6 items-center justify-center rounded bg-red-700 text-[#fde9d0]">
+                <Check size={14} strokeWidth={4} />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-amber-100/70">
+                <span className="relative">
+                    {task.title}
+                    <span aria-hidden className="absolute left-0 right-0 top-1/2 h-[1.5px] bg-red-500/70" />
+                </span>
+            </span>
+            {daily && (
+                <>
+                    <Repeat size={12} className="flex-shrink-0 text-amber-200/50" aria-hidden />
+                    <button type="button" onClick={() => setEditing(true)} aria-label={`Editar diaria: ${daily.title}`} className="p-1.5 rounded-full text-amber-100/60 hover:text-amber-100 hover:bg-white/5">
+                        <Pencil size={14} />
+                    </button>
+                    <button type="button" onClick={() => setDeleting(true)} aria-label={`Quitar diaria: ${daily.title}`} className="p-1.5 rounded-full text-amber-100/60 hover:text-red-400 hover:bg-red-500/10">
+                        <Trash2 size={14} />
+                    </button>
+                    <NewTaskModal isOpen={editing} onClose={() => setEditing(false)} taskToEdit={daily} />
+                    <DeleteAlert
+                        isOpen={deleting}
+                        onClose={() => setDeleting(false)}
+                        onConfirm={remove}
+                        title="¿Quitar esta diaria?"
+                        description="Deja de aparecer en el tablón. Lo que ya cumpliste queda en tu historial."
+                    />
+                </>
+            )}
+        </li>
     )
 }
 

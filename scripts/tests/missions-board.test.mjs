@@ -44,7 +44,7 @@ test('hechas hoy: las cumplidas con fecha local de hoy, la última primero', () 
         task({ id: 'b', is_completed: true, completed_at: at(21) }),
         task({ id: 'ayer', is_completed: true, completed_at: new Date(2026, 11, 27, 23, 0).toISOString() }),
     ], today)
-    assert.deepEqual(b.doneToday.map(t => t.id), ['b', 'a'])
+    assert.deepEqual(b.doneToday.map(r => r.task.id), ['b', 'a'])
 })
 
 test('avance del día: hechas sobre hechas + pendientes; completo solo si hizo algo y no queda nada', () => {
@@ -83,4 +83,32 @@ test('nextDay: el próximo día que toca una diaria después de hoy', async () =
     assert.equal(nextDay([1], '2026-12-28'), 1)        // la semana que viene
     assert.equal(nextDay([3, 5], '2027-01-01'), 3)     // viernes 1 → miércoles
     assert.equal(nextDay(null, '2026-12-28'), null)
+})
+
+test('una diaria cumplida hoy se sigue pudiendo editar: cada fila de "hechas" trae su diaria', async () => {
+    const today = '2026-12-28'
+    const daily = task({ id: 'walk', repeat_days: EVERY_DAY, last_done_on: today })
+    const copy = task({ id: 'c1', repeat_of: 'walk', is_completed: true, completed_at: new Date(2026, 11, 28, 10).toISOString() })
+    const once = task({ id: 'o', is_completed: true, completed_at: new Date(2026, 11, 28, 9).toISOString() })
+    // su copia no llegó (más de las que trae la página): igual aparece, para poder editarla
+    const lost = task({ id: 'lost', repeat_days: EVERY_DAY, last_done_on: today })
+    const b = boardFor([daily, lost], [copy, once], today)
+    assert.deepEqual(b.doneToday.map(r => [r.task.id, r.daily ? r.daily.id : null]), [['c1', 'walk'], ['o', null], ['lost', 'lost']])
+    assert.equal(b.progress.done, 3)
+})
+
+test('returnsLabel: cuándo vuelve una diaria después de cumplirla', async () => {
+    const { returnsLabel } = await import('../../lib/missions/board.ts')
+    assert.equal(returnsLabel(EVERY_DAY, '2026-12-28'), 'Vuelve mañana al tablón')
+    assert.equal(returnsLabel([1, 3, 5], '2026-12-28'), 'Vuelve el miércoles al tablón')
+    assert.equal(returnsLabel([1], '2026-12-28'), 'Vuelve el lunes que viene')
+    assert.equal(returnsLabel(null, '2026-12-28'), null)
+})
+
+test('tiltFor: cada pergamino tiene su inclinación fija (no salta al cumplir otro)', async () => {
+    const { tiltFor } = await import('../../lib/missions/board.ts')
+    assert.equal(tiltFor('abc'), tiltFor('abc'))
+    const tilts = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(tiltFor)
+    for (const t of tilts) assert.ok(Math.abs(t) <= 0.8, `${t}`)
+    assert.ok(new Set(tilts).size > 2, 'que no sean todas iguales')
 })

@@ -12,7 +12,7 @@ import NewTaskModal from './NewTaskModal'
 import DeleteAlert from './DeleteAlert'
 import useSound from 'use-sound'
 import { celebrate, centerOf } from '@/lib/celebrate'
-import { localDay, repeatLabel } from '@/lib/missions/board'
+import { localDay, repeatLabel, returnsLabel } from '@/lib/missions/board'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
 import type { Task, Attribute } from '@/lib/types'
 import type { LucideIcon } from 'lucide-react'
@@ -144,7 +144,8 @@ export default function TaskItem({ task, completeTask, tilt = 0, restDay = null 
             }
 
             if (result?.capped) toast('Llegaste al tope de oro de hoy. La XP sigue sumando.')
-            if (repeat) setTimeout(() => toast('Vuelve mañana al tablón', { icon: '🔁' }), 700)
+            const back = returnsLabel(task.repeat_days, localDay(new Date()))
+            if (back) setTimeout(() => toast(back, { icon: '🔁' }), 700)
 
             celebrate.achievements(result?.achievements)
 
