@@ -4,7 +4,7 @@
 // Hecho 100% con primitivas de three.js: las piezas estáticas se fusionan
 // con colores por vértice para gastar pocos draw calls (~17 objetos).
 
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useCursor } from '@react-three/drei'
 import {
@@ -34,6 +34,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isTap } from './camera-math'
+import type { Brain } from './ninja-brain'
 
 export interface NinjaProps {
     position?: [number, number, number]
@@ -41,6 +42,8 @@ export interface NinjaProps {
     awake: boolean
     headbandColor?: string
     onTap?: () => void
+    /** si viene, el cuerpo camina según el cerebro (el almohadón queda en position) */
+    gait?: RefObject<Brain | null>
 }
 
 // ---------- Paleta ----------
@@ -77,6 +80,9 @@ const EYE_Y = -EYE_R * Math.sin(EYE_PITCH)
 const ARC_R = 0.266
 const ARC_Y = -ARC_R * Math.sin(EYE_PITCH)
 const TAU = Math.PI * 2
+const LEG = 0.15 // largo de la pierna de pie (cadera → tobillo)
+const STAND_Y = LEG + 0.035 // altura de la cadera parado (relativa al piso)
+const HIP_X = 0.088
 
 type V3 = [number, number, number]
 
@@ -252,6 +258,7 @@ function updateTails(geo: BufferGeometry, t: number, sleep: number) {
 interface NinjaGeometries {
     cushion: BufferGeometry
     legs: BufferGeometry
+    standLeg: BufferGeometry
     torso: BufferGeometry
     arms: BufferGeometry
     katana: BufferGeometry
@@ -305,6 +312,12 @@ function buildGeometries(): NinjaGeometries {
         capsule(kneeL, footB, 0.064, C.suitDark),
         foot(kneeR, footA),
         foot(kneeL, footB),
+    ])
+
+    // Pierna de pie (pivote en la cadera): muslo-pantorrilla + tabi
+    const standLeg = merge([
+        capsule([0, -0.01, 0], [0, -LEG + 0.02, 0.005], 0.062, C.suitDark),
+        paint(xf(new SphereGeometry(1, 14, 10), [0, -LEG - 0.005, 0.035], [0, 0, 0], [0.058, 0.04, 0.085]), C.tabi),
     ])
 
     // Torso tipo pera + obi (cinturón) con su nudo
@@ -400,6 +413,7 @@ function buildGeometries(): NinjaGeometries {
     return {
         cushion,
         legs,
+        standLeg,
         torso,
         arms,
         katana,
@@ -520,6 +534,7 @@ export default function Ninja({
     awake,
     headbandColor = '#d8402a',
     onTap,
+    gait,
 }: NinjaProps): JSX.Element {
     const geos = useMemo(() => buildGeometries(), [])
     const tex = useMemo(() => buildTextures(), [])
@@ -548,6 +563,10 @@ export default function Ninja({
     const auraRef = useRef<Mesh>(null)
     const heartRef = useRef<Sprite>(null)
     const zRefs = useRef<(Sprite | null)[]>([])
+    const bodyRef = useRef<Group>(null)
+    const seatedLegsRef = useRef<Mesh>(null)
+    const legLRef = useRef<Group>(null)
+    const legRRef = useRef<Group>(null)
 
     const [hovered, setHovered] = useState(false)
     useCursor(hovered)
@@ -581,9 +600,29 @@ export default function Ninja({
         }
         const happy = HOP.happy
 
+        // Caminata: el cuerpo va donde diga el cerebro; el almohadón queda en su lugar
+        const g = gait?.current
+        const stand = g ? g.stand : 0
+        const sp = g ? g.speed : 0
+        const ph = g ? g.phase : 0
+        const body = bodyRef.current
+        if (body && g) {
+            body.position.set(g.x, g.y, g.z)
+            body.rotation.set(0, g.yaw, 0)
+        }
+        const up = stand > 0.5
+        if (seatedLegsRef.current) seatedLegsRef.current.visible = !up
+        const swing = Math.sin(ph) * 0.75 * sp
+        for (const [leg, sgn] of [[legLRef.current, 1], [legRRef.current, -1]] as const) {
+            if (!leg) continue
+            leg.visible = up
+            leg.rotation.x = swing * sgn
+        }
+        const bob = Math.abs(Math.sin(ph)) * 0.03 * sp
+
         const hop = hopRef.current
         if (hop) {
-            hop.position.y = SEAT + HOP.y
+            hop.position.y = lerp(SEAT, STAND_Y, smoothstep(0, 1, stand)) + HOP.y + bob
             hop.scale.set(HOP.sxz, HOP.sy, HOP.sxz)
         }
 
@@ -591,15 +630,16 @@ export default function Ninja({
         a.lev = (a.lev + (dt * TAU) / 5) % TAU
         const lev = levRef.current
         if (lev) {
-            lev.position.y = w * (0.045 + 0.018 * Math.sin(a.lev))
-            lev.rotation.y = w * 0.05 * Math.sin(t * 0.35)
+            lev.position.y = w * (1 - stand) * (0.045 + 0.018 * Math.sin(a.lev))
+            lev.rotation.y = w * (1 - stand) * 0.05 * Math.sin(t * 0.35)
         }
 
         // Torso: se encorva dormido, se mece apenas meditando
         const torso = torsoRef.current
         if (torso) {
-            torso.rotation.x = s * 0.12 * (1 - happy) + br * 0.006 * w
-            torso.rotation.z = w * 0.022 * Math.sin(t * 0.55)
+            torso.rotation.x = s * 0.12 * (1 - happy) + br * 0.006 * w + 0.07 * sp
+            torso.rotation.z = w * 0.022 * Math.sin(t * 0.55) * (1 - stand)
+            torso.rotation.y = Math.sin(ph) * 0.12 * sp
         }
         const chest = (1 - s * 0.04) * (1 + br * 0.02)
         const breath = breathRef.current
@@ -609,7 +649,9 @@ export default function Ninja({
         const arms = armsRef.current
         if (arms) {
             arms.position.y = SHOULDER_Y - s * 0.012 + br * 0.004
-            arms.rotation.x = -1.25 * happy
+            // parado los brazos cuelgan (sentado van a las rodillas) y se balancean al caminar
+            arms.rotation.x = -1.25 * happy + 0.55 * stand * (1 - happy)
+            arms.rotation.z = Math.sin(ph) * 0.1 * sp
         }
 
         // Cabeza sigue al pecho; dormido cae hacia adelante y se ladea
@@ -620,6 +662,7 @@ export default function Ninja({
         if (head) {
             head.rotation.x = droop * 0.25 - w * 0.05 + Math.sin(a.breath - 0.6) * 0.018 - happy * 0.12
             head.rotation.z = droop * 0.13 + w * 0.02 * Math.sin(t * 0.45)
+            head.rotation.y = g ? g.lookYaw : 0
         }
 
         // Cintas de la vincha al viento
@@ -656,7 +699,7 @@ export default function Ninja({
         // Aura dorada que late bajo el ninja (solo despierto)
         const aura = auraRef.current
         if (aura) {
-            const auraW = w * w
+            const auraW = w * w * (1 - stand)
             const pulse = Math.sin(t * 1.7)
             aura.visible = auraW > 0.01
             aura.scale.setScalar(1 + 0.05 * pulse + happy * 0.12)
@@ -700,11 +743,13 @@ export default function Ninja({
     }
 
     return (
-        <group position={position} rotation={rotation}>
-            {/* Zabuton */}
-            <mesh geometry={geos.cushion} receiveShadow>
+        <group>
+            {/* Zabuton: queda en su lugar aunque el ninja salga a pasear */}
+            <mesh geometry={geos.cushion} position={position} rotation={rotation} receiveShadow>
                 <meshStandardMaterial vertexColors roughness={0.85} flatShading />
             </mesh>
+
+            <group ref={bodyRef} position={position} rotation={rotation}>
 
             {/* Aura de meditación */}
             <mesh ref={auraRef} geometry={geos.aura} position={[0, 0.132, 0]} renderOrder={2}>
@@ -722,9 +767,20 @@ export default function Ninja({
             {/* Pivote del salto en el asiento: el squash se apoya ahí */}
             <group ref={hopRef} position={[0, SEAT, 0]}>
                 <group ref={levRef}>
-                    <mesh geometry={geos.legs} castShadow>
+                    <mesh ref={seatedLegsRef} geometry={geos.legs} castShadow>
                         <meshStandardMaterial vertexColors roughness={0.75} />
                     </mesh>
+                    {/* piernas de pie (pivote en la cadera, ocultas sentado) */}
+                    <group ref={legLRef} position={[HIP_X, 0, 0.01]} visible={false}>
+                        <mesh geometry={geos.standLeg} castShadow>
+                            <meshStandardMaterial vertexColors roughness={0.75} />
+                        </mesh>
+                    </group>
+                    <group ref={legRRef} position={[-HIP_X, 0, 0.01]} visible={false}>
+                        <mesh geometry={geos.standLeg} castShadow>
+                            <meshStandardMaterial vertexColors roughness={0.75} />
+                        </mesh>
+                    </group>
 
                     <group ref={torsoRef}>
                         <group ref={breathRef}>
@@ -805,6 +861,7 @@ export default function Ninja({
             >
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
             </mesh>
+            </group>
         </group>
     )
 }

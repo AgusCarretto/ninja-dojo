@@ -26,8 +26,8 @@ export interface Pt { x: number; z: number }
 const shrink = (c: Circle, r: number): Circle => ({ x: c.x, z: c.z, r })
 const FIXED: Circle[] = [
     ...LANTERN_SPOTS.map(c => shrink(c, 0.3)), shrink(NOBORI_SPOT, 0.2), ...TREE_SPOTS.map(c => shrink(c, 0.4)),
-    // la pagoda: solo el cuerpo; el basamento de piedra se pisa (ver groundY)
-    shrink(PAGODA_SPOT, 0.75), shrink(HILL_SPOT, 1.0), shrink(POND_SPOT, 0.9),
+    // la pagoda: solo el cuerpo (los aleros quedan por encima de la cabeza); el basamento se pisa
+    shrink(PAGODA_SPOT, 0.55), shrink(HILL_SPOT, 1.0), shrink(POND_SPOT, 0.9),
     // tsukubai y hokora (props-kit.ts, que importa three: copiados acá)
     { x: 2.5, z: 3.2, r: 0.45 }, { x: -2.75, z: 3.45, r: 0.4 },
     // postes de la guirnalda de farolitos
@@ -92,7 +92,7 @@ export function groundY(x: number, z: number, level: number): number {
     return 0
 }
 
-const SAMPLE = 0.12
+const SAMPLE = 0.05
 
 export function segmentClear(a: Pt, b: Pt, level: number, obs: Obstacle[]): boolean {
     const d = Math.hypot(b.x - a.x, b.z - a.z)

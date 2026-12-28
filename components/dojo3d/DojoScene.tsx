@@ -27,6 +27,8 @@ import { revealStore } from './zones/reveal-store'
 import { dayPhase, landscapeGrade, themeForPhase, type DayPhase } from './day-cycle'
 import { NightContext } from './night-context'
 import { captureStore } from './capture-store'
+import { createBrain, stepBrain, tapBrain, type Brain } from './ninja-brain'
+import { HOME, obstaclesFrom } from '@/lib/island/ninja-walk'
 import { POSTCARD, postcardPose } from '@/lib/share/postcard'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
@@ -60,6 +62,7 @@ const hourNow = () => {
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
+const NO_DECOR: IslandItem[] = []
 const FOV = 50
 
 // Cámara libre: un dedo "agarra el piso" y recorre el archipiélago, dos dedos (o la rueda)
@@ -241,6 +244,44 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
     )
 }
 
+// El ninja pasea: el cerebro decide en cada cuadro y Ninja dibuja la postura
+function NinjaWalker({ awake, level, decor, editing, night, headbandColor, onTap }: {
+    awake: boolean; level: number; decor: IslandItem[]; editing: boolean; night: boolean
+    headbandColor: string; onTap?: () => void
+}) {
+    const brain = useRef<Brain | null>(null)
+    const camera = useThree(s => s.camera)
+    const obs = useMemo(() => obstaclesFrom(decor), [decor])
+    const ctx = useRef({ level, obs, awake, night, editing })
+    useEffect(() => { ctx.current = { level, obs, awake, night, editing } }, [level, obs, awake, night, editing])
+    useFrame((_, delta) => {
+        if (!brain.current) {
+            brain.current = createBrain(Math.floor(Math.random() * 1e9))
+            // en desarrollo: el cerebro a mano desde la consola
+            if (process.env.NODE_ENV !== 'production') (window as unknown as { __ninja?: Brain }).__ninja = brain.current
+        }
+        stepBrain(brain.current, ctx.current, delta)
+    })
+    const handleTap = () => {
+        const b = brain.current
+        if (b) {
+            // gira hacia la cámara
+            tapBrain(b, Math.atan2(camera.position.x - b.x, camera.position.z - b.z))
+        }
+        onTap?.()
+    }
+    return (
+        <Ninja
+            position={[HOME.x, DECK_TOP, HOME.z]}
+            rotation={[0, HOME.yaw, 0]}
+            awake={awake}
+            headbandColor={headbandColor}
+            onTap={onTap ? handleTap : undefined}
+            gait={brain}
+        />
+    )
+}
+
 // Foto de postal: en un cuadro pinta la isla con la cámara de postal a 1080×1920,
 // la lee y deja todo como estaba (el render normal de este cuadro viene después)
 function CaptureDirector() {
@@ -382,10 +423,12 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
                     <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />
                 </group>
-                <Ninja
-                    position={[-1.15, DECK_TOP, 0.5]}
-                    rotation={[0, 0.55, 0]}
+                <NinjaWalker
                     awake={streak > 0}
+                    level={level}
+                    decor={decor ?? NO_DECOR}
+                    editing={editing}
+                    night={night}
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />

@@ -4,7 +4,7 @@
 // sit (medita en el almohadón) → rise (se para) → walk (va a un lugar) → look (mira)
 // → walk (otro lugar o de vuelta) → settle (se sienta) → sit …
 
-import { HOME, groundY, planPath, pointsOfInterest, walkable, type Obstacle, type Poi, type Pt } from '../../lib/island/ninja-walk.ts'
+import { HOME, NINJA_R, groundY, planPath, pointsOfInterest, type Obstacle, type Poi, type Pt } from '../../lib/island/ninja-walk.ts'
 
 export type Mode = 'sit' | 'rise' | 'walk' | 'look' | 'settle'
 
@@ -167,7 +167,10 @@ export function stepBrain(b: Brain, ctx: BrainCtx, rawDt: number): void {
             if (dist < 1e-4) { b.path.shift(); break }
             const nx = b.x + (dx / dist) * step
             const nz = b.z + (dz / dist) * step
-            if (!walkable(nx, nz, ctx.level, ctx.obs) && !atHome({ ...b, x: nx, z: nz } as Brain)) {
+            // el mapa fijo ya lo validó el camino (chequear cada paso contra él traba en esquinas
+            // finas): acá solo cuentan los objetos que aparecen después. Si ya está pisando uno, sale.
+            const onObs = (x: number, z: number) => ctx.obs.some(o => Math.hypot(x - o.x, z - o.z) < o.r + NINJA_R)
+            if (!onObs(b.x, b.z) && onObs(nx, nz) && !atHome({ ...b, x: nx, z: nz } as Brain)) {
                 // algo apareció en el camino: armar otro
                 b.speed = 0
                 if (b.goingHome) headHome(b, ctx)

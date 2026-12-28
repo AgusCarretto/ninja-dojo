@@ -5,6 +5,8 @@ import { HOME, walkable } from '../../lib/island/ninja-walk.ts'
 
 const DT = 1 / 30
 const ctx = (over = {}) => ({ level: 4, obs: [], awake: true, night: false, editing: false, ...over })
+// caminable o a menos de 6 cm de algo caminable (los tramos rectos pueden cortar esquinas finitas)
+const nearWalkable = (x, z, level, obs) => walkable(x, z, level, obs) || [0, 1, 2, 3, 4, 5, 6, 7].some(k => walkable(x + Math.cos(k * Math.PI / 4) * 0.06, z + Math.sin(k * Math.PI / 4) * 0.06, level, obs))
 const atHome = b => Math.hypot(b.x - HOME.x, b.z - HOME.z) < 0.05
 const untilAway = b => { for (let t = 0; t < 120 && (atHome(b) || b.mode !== 'walk'); t += DT) stepBrain(b, ctx(), DT); assert.ok(!atHome(b) && b.mode === 'walk', 'salió a pasear') }
 const run = (b, c, seconds, each) => {
@@ -35,7 +37,7 @@ test('400 s paseando: siempre en lugar caminable y sin saltos', () => {
         let away = 0
         run(b, ctx({ level: 10 }), 400, (b, px, pz) => {
             assert.ok(Math.hypot(b.x - px, b.z - pz) <= 0.1, 'paso corto')
-            assert.ok(walkable(b.x, b.z, 10, []), `pisa algo en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
+            assert.ok(nearWalkable(b.x, b.z, 10, []), `pisa algo en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
             if (!atHome(b)) away++
         })
         assert.ok(away > 30 * 30, 'pasó un buen rato paseando')
@@ -88,4 +90,24 @@ test('un objeto puesto en su camino no se atraviesa', () => {
         if (obs.length && !atHome(b)) assert.ok(walkable(b.x, b.z, 4, obs), 'atravesó el objeto')
     })
     assert.ok(obs.length, 'se probó')
+})
+
+test('si queda encima de un objeto, sale caminando (no se traba)', () => {
+    const obs = [{ x: -1.6, z: 3.0, r: 0.35 }]
+    const b = createBrain(10)
+    untilAway(b)
+    b.x = -1.6; b.z = 3.4               // pisa el objeto
+    b.path = [{ x: 1.8, z: 3.9 }]
+    b.goingHome = false
+    run(b, ctx({ obs }), 10)
+    assert.ok(walkable(b.x, b.z, 4, obs) || Math.hypot(b.x - HOME.x, b.z - HOME.z) < 0.05, `sigue trabado en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
+})
+
+test('vuelve a casa desde la llegada del puente del bambú (no se traba en esquinas)', () => {
+    const obs = [{ x: -3.6, z: 0.6, r: 0.6 }, { x: 1.3, z: 3.0, r: 0.35 }, { x: -1.6, z: 3.0, r: 0.35 }, { x: 3.5, z: 0.2, r: 0.35 }]
+    const b = createBrain(11)
+    untilAway(b)
+    b.x = -7.36; b.z = -4.65; b.path = []; b.goingHome = false; b.mode = 'look'; b.timer = 0
+    run(b, ctx({ obs, awake: false }), 40)
+    assert.ok(Math.hypot(b.x - HOME.x, b.z - HOME.z) < 0.05, `quedó en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
 })
