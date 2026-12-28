@@ -116,6 +116,7 @@ export default async function Home({
           progressKnown={!island.error}
           levelSeen={profile ? (profile.level_seen ?? null) : null}
           zonesSeen={profile ? (profile.zones_seen ?? null) : null}
+          username={profile?.username ?? undefined}
         />
 
         {currentStreak === 0 && (

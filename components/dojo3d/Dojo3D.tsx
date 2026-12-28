@@ -1,13 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import useSound from 'use-sound'
 import { useSoundContext } from '@/components/ui/SoundContext'
 import DojoBackground from '@/components/dojo/DojoBackground'
 import StreakFlame from '@/components/dojo/StreakFlame'
 import { getFlamePalette, getTheme } from './theme'
-import { Flame, Hammer } from 'lucide-react'
+import { Camera, Flame, Hammer } from 'lucide-react'
+import { toast } from 'sonner'
+import PostcardSheet, { type PostcardInfo } from '@/components/dojo/PostcardSheet'
+import { captureStore } from './capture-store'
 import { sfx } from '@/lib/sfx'
 import { cameraStore } from './camera-store'
 import type { IslandItem } from '@/lib/constants/decor'
@@ -97,9 +100,10 @@ export interface Dojo3DProps {
     onZoneSeen?: (level: number) => void // terminó la escena de una zona
     holdCelebrations?: boolean           // otro festejo en pantalla: las escenas esperan
     phase?: DayPhase                     // fuerza la fase del día (demo)
+    postcard?: PostcardInfo              // dojo propio: botón para sacar la postal
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard }: Dojo3DProps) {
     const reveal = useSyncExternalStore(revealStore.subscribe, revealStore.getSnapshot, revealStore.getServerSnapshot)
     const bannerZone = reveal.banner ? zoneById(reveal.banner) : null
     const [editing, setEditing] = useState(!!editor && startEditing)
@@ -167,6 +171,26 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
         if (def) showLock(lockLabel(def))
     }
     const handleZoneTap = (id: ZoneId) => showLock(zoneLockLabel(zoneById(id)))
+
+    // Postal: la escena saca la foto en el próximo cuadro y se abre la hoja para compartir
+    const [shot, setShot] = useState<string | null>(null)
+    const [shooting, setShooting] = useState(false)
+    const takePhoto = async () => {
+        if (!postcard || shooting) return
+        setShooting(true)
+        setHintVisible(false)
+        sfx.tick()
+        try {
+            setShot(await captureStore.request(postcard.level))
+            sfx.chime()
+        } catch (err) {
+            console.error('postal', err)
+            toast.error('No se pudo sacar la foto')
+        } finally {
+            setShooting(false)
+        }
+    }
+    const closeShot = useCallback(() => setShot(null), [])
 
     const handleNinjaTap = () => {
         playGong()
@@ -327,6 +351,23 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                     </span>
                     <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Decorar</span>
                 </button>
+            )}
+
+            {support === 'webgl' && postcard && !editing && ready && !reveal.running && (
+                <button
+                    onClick={takePhoto}
+                    disabled={shooting}
+                    className={`absolute right-4 ${editor ? 'bottom-[104px]' : 'bottom-5'} z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform disabled:opacity-60`}
+                    aria-label="Sacar una foto de tu isla para compartir"
+                >
+                    <span className="h-12 w-12 rounded-full bg-black/45 backdrop-blur-md border border-white/35 shadow-[0_0_18px_rgba(255,255,255,0.18)] flex items-center justify-center text-white">
+                        <Camera size={21} strokeWidth={2.4} className={shooting ? 'animate-pulse' : ''} />
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Foto</span>
+                </button>
+            )}
+            {shot && postcard && (
+                <PostcardSheet shot={shot} username={postcard.username} level={postcard.level} streak={streak} onClose={closeShot} />
             )}
 
             {support === 'webgl' && showHint && hintVisible && !editing && !reveal.running && (

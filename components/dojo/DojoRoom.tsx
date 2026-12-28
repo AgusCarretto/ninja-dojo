@@ -33,9 +33,11 @@ interface DojoRoomProps {
     levelSeen?: number | null
     /** nivel de la última zona del archipiélago festejada (profiles.zones_seen); null = no festejar */
     zonesSeen?: number | null
+    /** dueño del dojo propio: para la postal y su link */
+    username?: string
 }
 
-export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true, levelSeen = null, zonesSeen = null }: DojoRoomProps) {
+export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true, levelSeen = null, zonesSeen = null, username }: DojoRoomProps) {
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
     // Festejo de nivel al llegar al dojo propio (no en Misiones)
@@ -111,6 +113,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     zonesSeen={isSelf ? zonesSeenLocal : null}
                     onZoneSeen={isSelf ? onZoneSeen : undefined}
                     holdCelebrations={levelUpOpen}
+                    postcard={isSelf && username ? { username, level: progress.level } : undefined}
                 />
             </div>
 

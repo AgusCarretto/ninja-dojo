@@ -26,6 +26,8 @@ import ZoneUnlockDirector from './zones/ZoneUnlockDirector'
 import { revealStore } from './zones/reveal-store'
 import { dayPhase, landscapeGrade, themeForPhase, type DayPhase } from './day-cycle'
 import { NightContext } from './night-context'
+import { captureStore } from './capture-store'
+import { POSTCARD, postcardPose } from '@/lib/share/postcard'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
@@ -239,6 +241,49 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
     )
 }
 
+// Foto de postal: en un cuadro pinta la isla con la cámara de postal a 1080×1920,
+// la lee y deja todo como estaba (el render normal de este cuadro viene después)
+function CaptureDirector() {
+    const { gl, scene, size } = useThree()
+    useFrame(() => {
+        const req = captureStore.take()
+        if (!req) return
+        const prevDpr = gl.getPixelRatio()
+        const fog = scene.fog instanceof THREE.Fog ? scene.fog : null
+        const fogWas = fog ? [fog.near, fog.far] : null
+        // carteles de tamaño fijo en pantalla (candados de zonas): en la postal quedarían gigantes
+        const hidden: THREE.Object3D[] = []
+        scene.traverse(o => {
+            const m = (o as THREE.Sprite).material as THREE.SpriteMaterial | undefined
+            if ((o as THREE.Sprite).isSprite && o.visible && m && m.sizeAttenuation === false) {
+                o.visible = false
+                hidden.push(o)
+            }
+        })
+        try {
+            const pose = postcardPose(req.level)
+            const cam = new THREE.PerspectiveCamera(pose.fov, POSTCARD.width / POSTCARD.height, 0.1, 260)
+            cam.position.set(...pose.position)
+            cam.lookAt(...pose.target)
+            cam.updateMatrixWorld()
+            // la cámara está más lejos que la de juego: correr la niebla para que la isla no se borre
+            if (fog) { fog.near += pose.fogPush; fog.far += pose.fogPush }
+            gl.setPixelRatio(1)
+            gl.setSize(POSTCARD.width, POSTCARD.height, false)
+            gl.render(scene, cam)
+            req.resolve(gl.domElement.toDataURL('image/jpeg', 0.92))
+        } catch (err) {
+            req.reject(err)
+        } finally {
+            if (fog && fogWas) { fog.near = fogWas[0]; fog.far = fogWas[1] }
+            for (const o of hidden) o.visible = true
+            gl.setPixelRatio(prevDpr)
+            gl.setSize(size.width, size.height, false)
+        }
+    })
+    return null
+}
+
 // Avisa cuando la escena ya pintó (tras compilar shaders): el wrapper saca el loader
 function ReadySignal({ onReady }: { onReady?: () => void }) {
     const frames = useRef(0)
@@ -320,6 +365,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             onCreated={({ gl }) => { gl.toneMappingExposure = 1.05 }}
         >
             <ReadySignal onReady={onReady} />
+            <CaptureDirector />
             <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.75)} />
             <fog key={`${variant}-${ph}`} attach="fog" args={[theme.fog, theme.fogNear, theme.fogFar]} />
             <CameraRig editing={editing} />
