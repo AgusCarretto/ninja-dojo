@@ -22,6 +22,11 @@ import Gong from './Gong'
 import MiniTorii from './MiniTorii'
 import TreasureChest from './TreasureChest'
 import DragonStatue from './DragonStatue'
+import Kadomatsu from './Kadomatsu'
+import Furin from './Furin'
+import Momiji from './Momiji'
+import Snowman from './Snowman'
+import HanamiBlanket from './HanamiBlanket'
 
 export const DECOR_MODELS: Record<string, ComponentType> = {
     decor_paper_lantern: PaperLantern,
@@ -40,4 +45,10 @@ export const DECOR_MODELS: Record<string, ComponentType> = {
     decor_torii_mini: MiniTorii,
     decor_chest: TreasureChest,
     decor_dragon: DragonStatue,
+    // de evento
+    decor_kadomatsu: Kadomatsu,
+    decor_furin: Furin,
+    decor_momiji: Momiji,
+    decor_snowman: Snowman,
+    decor_hanami: HanamiBlanket,
 }

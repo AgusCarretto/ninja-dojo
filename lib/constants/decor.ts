@@ -2,6 +2,7 @@
 // Fuente de verdad del precio/nivel: tabla public.shop_items (category = 'decor').
 // Cada id tiene que coincidir con una fila de esa tabla y con un modelo en
 // components/dojo3d/decor/index.ts.
+import type { EventId } from '../events/seasons.ts'
 
 export type DecorRarity = 'comun' | 'raro' | 'epico' | 'legendario'
 
@@ -14,6 +15,7 @@ export interface DecorItem {
     radius: number          // huella en el piso (m): dos objetos no se pisan
     rarity: DecorRarity
     icon: string            // emoji de respaldo (sin WebGL)
+    season?: EventId        // objeto de evento: solo se compra mientras dura (lib/events/seasons.ts)
 }
 
 export const DECOR_ITEMS: DecorItem[] = [
@@ -33,6 +35,12 @@ export const DECOR_ITEMS: DecorItem[] = [
     { id: 'decor_torii_mini', name: 'Torii de Ofrendas', description: 'Un pequeño portal sagrado, rojo bermellón.', price: 560, requiredLevel: 5, radius: 0.55, rarity: 'epico', icon: '⛩️' },
     { id: 'decor_chest', name: 'Cofre del Tesoro', description: 'Rebalsa de oro. Brilla aunque esté cerrado.', price: 650, requiredLevel: 5, radius: 0.35, rarity: 'epico', icon: '💰' },
     { id: 'decor_dragon', name: 'Estatua del Dragón', description: 'El guardián legendario. Solo los más constantes lo despiertan.', price: 1200, requiredLevel: 8, radius: 0.6, rarity: 'legendario', icon: '🐉' },
+    // de evento (solo mientras dura; comprados, quedan para siempre)
+    { id: 'decor_kadomatsu', name: 'Kadomatsu', description: 'Bambú cortado en diagonal, pino y cuerda de paja: la buena suerte del año que empieza.', price: 240, requiredLevel: 1, radius: 0.35, rarity: 'raro', icon: '🎍', season: 'new_year' },
+    { id: 'decor_furin', name: 'Fūrin', description: 'Una campanita de vidrio que tintinea con la brisa del verano.', price: 160, requiredLevel: 1, radius: 0.3, rarity: 'raro', icon: '🎐', season: 'summer' },
+    { id: 'decor_momiji', name: 'Arce Momiji', description: 'Un arce que se prende rojo fuego cuando llega el otoño.', price: 300, requiredLevel: 1, radius: 0.55, rarity: 'epico', icon: '🍁', season: 'autumn' },
+    { id: 'decor_snowman', name: 'Muñeco de Nieve', description: 'Bola sobre bola, con bufanda roja. En tu isla no se derrite.', price: 200, requiredLevel: 1, radius: 0.35, rarity: 'raro', icon: '⛄', season: 'winter' },
+    { id: 'decor_hanami', name: 'Manta de Hanami', description: 'Para mirar los cerezos en flor, con dango y té caliente.', price: 260, requiredLevel: 1, radius: 0.5, rarity: 'epico', icon: '🍡', season: 'spring' },
 ]
 
 export const DECOR_BY_ID: Record<string, DecorItem> = Object.fromEntries(DECOR_ITEMS.map(d => [d.id, d]))
