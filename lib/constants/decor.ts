@@ -60,4 +60,9 @@ export interface IslandItem {
     z: number
     rot: number
     placed: boolean
+    // regalo de un aliado (lib/gifts.ts): gift_opened false = la caja todavía no se abrió
+    gift_from?: string | null
+    gift_opened?: boolean
+    created_at?: string
+    giver?: { username: string | null } | null
 }

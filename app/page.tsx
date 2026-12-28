@@ -75,7 +75,7 @@ export default async function Home({
   // 2-5 en paralelo: perfil, objetos de la isla, estado de la isla y vecinos
   const [{ data: profile }, { data: decor }, island, neighbors] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).single(),
-    supabase.from('island_items').select('id, item_id, x, z, rot, placed').eq('user_id', user.id).order('created_at', { ascending: true }),
+    supabase.from('island_items').select('id, item_id, x, z, rot, placed, gift_from, gift_opened, created_at, giver:profiles!gift_from(username)').eq('user_id', user.id).order('created_at', { ascending: true }),
     supabase.rpc('get_island_state', { p_user: user.id }),
     // islas vecinas: primero los aliados, después los de mejor racha
     loadNeighbors(supabase, user.id),
@@ -109,7 +109,7 @@ export default async function Home({
           dojoOwnerId={profile.id}
           currentUserId={user.id}
           isSelf={true}
-          initialDecor={(decor as IslandItem[] | null) ?? []}
+          initialDecor={(decor as unknown as IslandItem[] | null) ?? []}
           startEditing={decorar === '1'}
           neighbors={neighbors}
           progress={progress}

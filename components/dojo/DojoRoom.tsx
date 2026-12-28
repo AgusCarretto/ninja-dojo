@@ -13,6 +13,7 @@ import { seenMemory } from '@/lib/seen-memory'
 import LevelUpModal from '@/components/dojo/LevelUpModal'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { IslandProgress } from '@/lib/island/progress'
+import { pendingGifts } from '@/lib/gifts'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
 
 interface DojoRoomProps {
@@ -61,6 +62,17 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
             if (error) console.error('zones_seen', error.message)
         })()
     }
+    // Regalos de aliados sin abrir: cae una caja por vez; hasta abrirla el objeto no aparece
+    const [gifts, setGifts] = useState(() => (isSelf ? pendingGifts(initialDecor) : []))
+    const shownDecor = useMemo(() => decor.filter(i => i.gift_opened !== false), [decor])
+    const onGiftOpened = (id: string) => {
+        setDecor(list => list.map(i => (i.id === id ? { ...i, gift_opened: true } : i)))
+        setGifts(list => list.filter(g => g.id !== id))
+        void (async () => {
+            const { error } = await supabase.from('island_items').update({ gift_opened: true }).eq('id', id)
+            if (error) console.error('gift_opened', error.message)
+        })()
+    }
     const decorRef = useRef(decor)
     useEffect(() => { decorRef.current = decor }, [decor])
 
@@ -103,7 +115,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     streak={streak}
                     backgroundId={equipped?.background}
                     fireColorId={equipped?.flame}
-                    decor={decor}
+                    decor={shownDecor}
                     editor={editor}
                     startEditing={startEditing}
                     progress={progress}
@@ -114,6 +126,8 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     onZoneSeen={isSelf ? onZoneSeen : undefined}
                     holdCelebrations={levelUpOpen}
                     postcard={isSelf && username ? { username, level: progress.level } : undefined}
+                    gift={gifts[0] ?? null}
+                    onGiftOpened={onGiftOpened}
                 />
             </div>
 

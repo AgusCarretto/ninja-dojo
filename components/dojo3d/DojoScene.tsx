@@ -15,6 +15,7 @@ import IslandProps from './IslandProps'
 import Landscape from './Landscape'
 import Fire3D from './Fire3D'
 import Ninja from './Ninja'
+import GiftBox from './GiftBox'
 import IslandDecor from './IslandDecor'
 import SlotMarkers from './SlotMarkers'
 import { SlotDropDirector } from './SlotDrop'
@@ -58,6 +59,8 @@ export interface DojoSceneProps {
     holdCelebrations?: boolean  // hay otro festejo en pantalla (modal de nivel): esperar
     phase?: DayPhase            // fuerza la fase del día (demo); sin dato: la hora del celu
     events?: EventId[]          // eventos de temporada (demo); sin dato: los de hoy
+    giftKey?: string | null     // regalo de un aliado esperando: cae una caja para abrir
+    onGiftOpen?: () => void     // se abrió la caja (terminó la animación)
 }
 
 const hourNow = () => {
@@ -354,7 +357,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, events, giftKey = null, onGiftOpen }: DojoSceneProps) {
     // día y noche: la hora del celu (se revisa cada minuto) salvo que la demo fuerce una fase
     const [clockPhase, setClockPhase] = useState<DayPhase>(() => dayPhase(hourNow()))
     useEffect(() => {
@@ -441,6 +444,7 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
                     headbandColor={theme.accent === '#1a0d0a' ? '#d8402a' : theme.accent}
                     onTap={editing ? undefined : onNinjaTap}
                 />
+                {giftKey && onGiftOpen && <GiftBox key={giftKey} delay={1.2} onOpen={onGiftOpen} />}
                 <IslandDecor items={decor ?? []} editing={editing} level={level} />
                 {!editing && onSlotTap && <SlotMarkers states={states} onTap={onSlotTap} />}
             </Floating>

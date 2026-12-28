@@ -21,6 +21,9 @@ import { revealStore } from './zones/reveal-store'
 import type { DayPhase } from './day-cycle'
 import EventBanner from './EventBanner'
 import { activeEvents, type EventId } from '@/lib/events/seasons'
+import { giftMessage, type PendingGift } from '@/lib/gifts'
+import { DECOR_BY_ID } from '@/lib/constants/decor'
+import DecorIcon from './editor/DecorIcon'
 
 export type { IslandEditorCallbacks }
 
@@ -104,9 +107,11 @@ export interface Dojo3DProps {
     phase?: DayPhase                     // fuerza la fase del día (demo)
     postcard?: PostcardInfo              // dojo propio: botón para sacar la postal
     events?: EventId[]                   // fuerza los eventos de temporada (demo)
+    gift?: PendingGift | null            // regalo de un aliado sin abrir (cae una caja)
+    onGiftOpened?: (id: string) => void  // se abrió la caja de ese regalo
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard, events }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false, phase, postcard, events, gift = null, onGiftOpened }: Dojo3DProps) {
     // eventos de hoy (hora UTC−3); cambian a medianoche, alcanza con mirarlos al entrar
     const [today] = useState(() => { const now = new Date(); return { now, events: activeEvents(now) } })
     const shownEvents = events ?? today.events
@@ -198,6 +203,18 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
     }
     const closeShot = useCallback(() => setShot(null), [])
 
+    // Regalo: la caja cae cuando no hay otra escena; al abrirla sale la tarjeta y hasta
+    // cerrarla no cae la siguiente
+    const [giftCard, setGiftCard] = useState<PendingGift | null>(null)
+    const giftDropping = !!gift && !giftCard && support === 'webgl' && ready && !editing && !reveal.running && !holdCelebrations
+    const handleGiftOpen = () => {
+        if (!gift) return
+        setGiftCard(gift)
+        setHintVisible(false)
+        onGiftOpened?.(gift.id)
+    }
+    const giftItem = giftCard ? DECOR_BY_ID[giftCard.itemId] : undefined
+
     const handleNinjaTap = () => {
         playGong()
         setHintVisible(false)
@@ -229,6 +246,8 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         holdCelebrations={holdCelebrations}
                         phase={phase}
                         events={shownEvents}
+                        giftKey={giftDropping ? gift.id : null}
+                        onGiftOpen={handleGiftOpen}
                     />
                     {editing && editor && (
                         <EditorHud
@@ -377,6 +396,46 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                     <span className="text-[10px] font-black uppercase tracking-widest text-white drop-shadow">Foto</span>
                 </button>
             )}
+            {giftDropping && (
+                <div className="absolute inset-x-0 top-[104px] z-20 flex justify-center px-6">
+                    <button
+                        type="button"
+                        onClick={() => { cameraStore.focusHome(); sfx.tick() }}
+                        className="animate-[streakPop_0.5s_ease-out_1.4s_both] flex items-center gap-2 rounded-full border border-pink-300/50 bg-black/65 px-4 py-2 text-sm font-black text-white shadow-[0_0_30px_rgba(244,114,182,0.4)] backdrop-blur-md active:scale-95 transition-transform"
+                    >
+                        <span className="text-lg leading-none">🎁</span>
+                        ¡Te llegó un regalo! Tocá la caja
+                    </button>
+                </div>
+            )}
+            {giftCard && giftItem && !editing && (
+                <div className="absolute inset-x-0 bottom-[118px] z-30 flex justify-center px-5">
+                    <div role="dialog" aria-label="Regalo" className="animate-[streakPop_0.45s_ease-out] w-full max-w-xs flex flex-col items-center text-center rounded-3xl border border-pink-300/45 bg-black/75 backdrop-blur-md px-5 pt-3 pb-4 shadow-[0_0_50px_rgba(244,114,182,0.35)]">
+                        <DecorIcon itemId={giftItem.id} size={84} />
+                        <p className="mt-1 text-base font-black leading-snug text-white">{giftMessage(giftCard.from, giftItem.name)}</p>
+                        <p className="mt-0.5 text-xs font-bold text-white/60">Quedó guardado para que lo pongas donde quieras.</p>
+                        <div className="mt-3 flex w-full gap-2">
+                            <button
+                                type="button"
+                                onClick={() => { setGiftCard(null); sfx.tick() }}
+                                className="flex-1 rounded-2xl border border-white/15 bg-white/10 py-2.5 text-sm font-black text-white active:scale-95 transition-transform"
+                            >
+                                ¡Gracias!
+                            </button>
+                            {editor && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setGiftCard(null); setEditing(true); sfx.tick() }}
+                                    className="flex-1 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 py-2.5 text-sm font-black text-black active:scale-95 transition-transform"
+                                >
+                                    Colocar
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {shot && postcard && (
                 <PostcardSheet shot={shot} username={postcard.username} level={postcard.level} streak={streak} onClose={closeShot} />
             )}

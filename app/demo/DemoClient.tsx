@@ -7,6 +7,7 @@ import useSound from 'use-sound'
 import { Flame, Sparkles, Mountain, Swords } from 'lucide-react'
 import Dojo3D, { type IslandEditorCallbacks } from '@/components/dojo3d/Dojo3D'
 import type { IslandItem } from '@/lib/constants/decor'
+import { pendingGifts } from '@/lib/gifts'
 import type { IslandProgress } from '@/lib/island/progress'
 import { SHOP_ITEMS } from '@/lib/constants/items'
 import { getFlamePalette } from '@/components/dojo3d/theme'
@@ -89,6 +90,17 @@ export default function DemoClient() {
         onStore: (id) => setDecor(list => list.map(i => (i.id === id ? { ...i, placed: false } : i))),
     }), [])
 
+    // Regalos de prueba: caen en la isla como si los mandara un aliado
+    const gifts = useMemo(() => pendingGifts(decor), [decor])
+    const shownDecor = useMemo(() => decor.filter(i => i.gift_opened !== false), [decor])
+    const sendGift = () => setDecor(list => {
+        const n = list.filter(i => i.gift_from).length
+        const ids = ['decor_furin', 'decor_maneki', 'decor_kadomatsu', 'decor_bell']
+        const giver = ['Kai', 'Hana', 'Ren'][n % 3]
+        return [...list, { id: `gift${n}`, item_id: ids[n % ids.length], x: 0, z: 0, rot: 0, placed: false, gift_from: giver, gift_opened: false, created_at: String(n).padStart(4, '0'), giver: { username: giver } }]
+    })
+    const openGift = (id: string) => setDecor(list => list.map(i => (i.id === id ? { ...i, gift_opened: true } : i)))
+
     const completeMission = () => {
         const next = streak + 1
         setStreak(next)
@@ -112,7 +124,7 @@ export default function DemoClient() {
         <main className="min-h-[100dvh] bg-background text-white flex flex-col">
             {/* ESCENA */}
             <section className="relative h-[62dvh] min-h-[400px]">
-                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={decor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} phase={phase} events={forcedEvents} postcard={{ username: 'ninja_demo', level }} />
+                <Dojo3D streak={streak} backgroundId={background} fireColorId={flame} showPlaceName={false} decor={shownDecor} editor={editor} progress={progress} ownerId="demo" celebrate zonesSeen={zonesSeen} onZoneSeen={lvl => setZonesSeen(s => Math.max(s, lvl))} phase={phase} events={forcedEvents} postcard={{ username: 'ninja_demo', level }} gift={gifts[0] ?? null} onGiftOpened={openGift} />
                 <header className="absolute top-0 inset-x-0 flex justify-center pt-3 pointer-events-none">
                     <div className="flex items-center gap-2 bg-black/45 backdrop-blur-md border border-white/10 rounded-full pl-3 pr-1.5 py-1">
                         <span className="text-xs font-black tracking-wide">Mi Camino Ninja</span>
@@ -197,6 +209,16 @@ export default function DemoClient() {
                                 <span className="mr-1">{PHASE_EMOJI[p]}</span>{PHASE_LABEL[p]}
                             </Chip>
                         ))}
+                    </div>
+                </div>
+
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/50">Regalo de un aliado</h2>
+                        <span className="text-[11px] font-bold text-white/40">{gifts.length ? `${gifts.length} sin abrir` : 'Cae una caja en la isla'}</span>
+                    </div>
+                    <div className="flex gap-2">
+                        <Chip active={false} onClick={sendGift}>🎁 Recibir regalo</Chip>
                     </div>
                 </div>
 
