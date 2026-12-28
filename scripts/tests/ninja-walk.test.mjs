@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HOME, NINJA_R, walkable, groundY, segmentClear, planPath, pointsOfInterest, obstaclesFrom } from '../../lib/island/ninja-walk.ts'
+import { HOME, NINJA_R, walkable, groundY, segmentClear, planPath, pointsOfInterest, obstaclesFrom, walkLevel } from '../../lib/island/ninja-walk.ts'
 import { zoneById } from '../../lib/island/zones.ts'
 
 const NONE = []
@@ -86,4 +86,12 @@ test('desde el hogar se llega a todos los puntos de interés (las tres islitas)'
         assert.ok(path, `sin camino a ${p.x.toFixed(1)},${p.z.toFixed(1)}`)
         pathOk(HOME, path, 10, NONE)
     }
+})
+
+test('walkLevel: no camina a islitas que todavía se ven cerradas', () => {
+    const closed = { bamboo: 'locked', onsen: 'locked', zen: 'locked' }
+    assert.equal(walkLevel(4, closed), 3)
+    assert.equal(walkLevel(10, { ...closed, bamboo: 'open' }), 6)
+    assert.equal(walkLevel(10, { bamboo: 'open', onsen: 'open', zen: 'open' }), 10)
+    assert.equal(walkLevel(2, closed), 2)
 })

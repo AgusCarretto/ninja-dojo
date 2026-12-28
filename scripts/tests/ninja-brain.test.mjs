@@ -111,3 +111,27 @@ test('vuelve a casa desde la llegada del puente del bambú (no se traba en esqui
     run(b, ctx({ obs, awake: false }), 40)
     assert.ok(Math.hypot(b.x - HOME.x, b.z - HOME.z) < 0.05, `quedó en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
 })
+
+test('al terminar de decorar no sale enseguida (no arma el mapa en plena transición)', () => {
+    const b = createBrain(11)
+    run(b, ctx({ editing: true }), 60)
+    assert.equal(b.mode, 'sit')
+    run(b, ctx(), 2.5)
+    assert.equal(b.mode, 'sit', 'espera unos segundos antes de pasear')
+})
+
+test('un objeto que cae encima mientras camina: sale, no lo atraviesa', () => {
+    for (const seed of [12, 13, 14, 15]) {
+        const b = createBrain(seed)
+        untilAway(b)
+        run(b, ctx(), 0.5)
+        const target = b.path[0]
+        const d = Math.hypot(target.x - b.x, target.z - b.z)
+        if (d < 0.5) continue
+        // objeto 0.3 m adelante: ya lo pisa
+        const o = { x: b.x + (target.x - b.x) / d * 0.3, z: b.z + (target.z - b.z) / d * 0.3, r: 0.35 }
+        let minD = Infinity
+        run(b, ctx({ obs: [o] }), 15, b => { minD = Math.min(minD, Math.hypot(b.x - o.x, b.z - o.z)) })
+        assert.ok(minD >= 0.2, `seed ${seed}: pasó a ${minD.toFixed(2)} del centro`)
+    }
+})
