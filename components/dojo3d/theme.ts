@@ -21,6 +21,8 @@ export interface SceneTheme {
     keyPosition: [number, number, number]
     celestial: 'sun' | 'moon' | 'none'
     celestialColor: string
+    celestialPos?: [number, number, number] // dónde está el sol/luna (sin dato: el de siempre)
+    mistColor?: string       // color de los bancos de niebla (sin dato: blanco si mist, si no la niebla)
     stars: number            // cantidad de estrellas (0 = sin estrellas)
     mist: boolean            // bancos de niebla alrededor de la isla
     petals: 'sakura' | 'leaves' | 'ash' | 'none'
