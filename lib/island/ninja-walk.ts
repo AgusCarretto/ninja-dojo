@@ -15,6 +15,8 @@ const DECK_TOP = 0.22
 const STEP_Z = 1.75            // desde acá hacia adelante está el escalón de la tarima
 const BRIDGE_HALF = 0.3        // medio ancho caminable del puente
 const FIRE: Circle = { x: 0, z: -0.3, r: 0.6 }
+const PLINTH = 0.92             // medio lado del basamento de la pagoda (props-build.ts)
+const PLINTH_TOP = 0.34
 
 export interface Obstacle { x: number; z: number; r: number }
 export interface Pt { x: number; z: number }
@@ -24,7 +26,10 @@ export interface Pt { x: number; z: number }
 const shrink = (c: Circle, r: number): Circle => ({ x: c.x, z: c.z, r })
 const FIXED: Circle[] = [
     ...LANTERN_SPOTS.map(c => shrink(c, 0.3)), shrink(NOBORI_SPOT, 0.2), ...TREE_SPOTS.map(c => shrink(c, 0.4)),
-    shrink(PAGODA_SPOT, 1.2), shrink(HILL_SPOT, 1.0), shrink(POND_SPOT, 0.9),
+    // la pagoda: solo el cuerpo; el basamento de piedra se pisa (ver groundY)
+    shrink(PAGODA_SPOT, 0.75), shrink(HILL_SPOT, 1.0), shrink(POND_SPOT, 0.9),
+    // tsukubai y hokora (props-kit.ts, que importa three: copiados acá)
+    { x: 2.5, z: 3.2, r: 0.45 }, { x: -2.75, z: 3.45, r: 0.4 },
     // postes de la guirnalda de farolitos
     { x: LANTERN_STRING.a.x, z: LANTERN_STRING.a.z, r: 0.2 },
     { x: LANTERN_STRING.b.x, z: LANTERN_STRING.b.z, r: 0.2 },
@@ -83,6 +88,7 @@ export function groundY(x: number, z: number, level: number): number {
         return 0
     }
     if (insideRect(x, z, DECK_RECT)) return z > STEP_Z ? DECK_TOP / 2 : DECK_TOP
+    if (Math.abs(x - PAGODA_SPOT.x) < PLINTH && Math.abs(z - PAGODA_SPOT.z) < PLINTH) return PLINTH_TOP
     return 0
 }
 

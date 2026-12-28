@@ -1,0 +1,91 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createBrain, stepBrain, tapBrain } from '../../components/dojo3d/ninja-brain.ts'
+import { HOME, walkable } from '../../lib/island/ninja-walk.ts'
+
+const DT = 1 / 30
+const ctx = (over = {}) => ({ level: 4, obs: [], awake: true, night: false, editing: false, ...over })
+const atHome = b => Math.hypot(b.x - HOME.x, b.z - HOME.z) < 0.05
+const untilAway = b => { for (let t = 0; t < 120 && (atHome(b) || b.mode !== 'walk'); t += DT) stepBrain(b, ctx(), DT); assert.ok(!atHome(b) && b.mode === 'walk', 'salió a pasear') }
+const run = (b, c, seconds, each) => {
+    for (let t = 0; t < seconds; t += DT) {
+        const px = b.x, pz = b.z
+        stepBrain(b, typeof c === 'function' ? c(t) : c, DT)
+        each?.(b, px, pz, t)
+    }
+}
+
+test('arranca sentado en el hogar', () => {
+    const b = createBrain(1)
+    assert.ok(atHome(b))
+    assert.equal(b.mode, 'sit')
+    assert.equal(b.stand, 0)
+})
+
+test('despierto, se levanta y camina en menos de un minuto', () => {
+    const b = createBrain(2)
+    let walked = false
+    run(b, ctx(), 60, b => { if (b.mode === 'walk' && b.speed > 0.5) walked = true })
+    assert.ok(walked)
+})
+
+test('400 s paseando: siempre en lugar caminable y sin saltos', () => {
+    for (const seed of [3, 4, 5]) {
+        const b = createBrain(seed)
+        let away = 0
+        run(b, ctx({ level: 10 }), 400, (b, px, pz) => {
+            assert.ok(Math.hypot(b.x - px, b.z - pz) <= 0.1, 'paso corto')
+            assert.ok(walkable(b.x, b.z, 10, []), `pisa algo en ${b.x.toFixed(2)},${b.z.toFixed(2)}`)
+            if (!atHome(b)) away++
+        })
+        assert.ok(away > 30 * 30, 'pasó un buen rato paseando')
+    }
+})
+
+test('sin racha vuelve al hogar y se sienta', () => {
+    const b = createBrain(6)
+    untilAway(b)
+    run(b, ctx(), 3)
+    run(b, ctx({ awake: false }), 40)
+    assert.ok(atHome(b))
+    assert.ok(b.stand < 0.05)
+    run(b, ctx({ awake: false }), 60)
+    assert.ok(atHome(b), 'dormido no sale')
+})
+
+test('decorando vuelve al hogar y se sienta', () => {
+    const b = createBrain(7)
+    untilAway(b)
+    run(b, ctx(), 3)
+    run(b, ctx({ editing: true }), 40)
+    assert.ok(atHome(b))
+    assert.ok(b.stand < 0.05)
+})
+
+test('al tocarlo caminando se frena y después sigue', () => {
+    const b2 = createBrain(8)
+    let tapped = false
+    let stopped = false
+    let resumed = false
+    run(b2, ctx(), 120, b => {
+        if (!tapped && b.mode === 'walk' && b.speed > 0.9) { tapBrain(b, 0); tapped = true; return }
+        if (tapped && !stopped && b.speed < 0.05) stopped = true
+        if (stopped && b.speed > 0.5) resumed = true
+    })
+    assert.ok(tapped && stopped && resumed)
+})
+
+test('un objeto puesto en su camino no se atraviesa', () => {
+    const b = createBrain(9)
+    let obs = []
+    run(b, () => ctx({ obs }), 200, (b, px, pz, t) => {
+        // cuando va caminando, le ponen un objeto 0.8 adelante
+        if (!obs.length && b.mode === 'walk' && b.speed > 0.9 && t > 5) {
+            const ox = b.x + Math.sin(b.yaw) * 0.8
+            const oz = b.z + Math.cos(b.yaw) * 0.8
+            obs = [{ x: ox, z: oz, r: 0.35 }]
+        }
+        if (obs.length && !atHome(b)) assert.ok(walkable(b.x, b.z, 4, obs), 'atravesó el objeto')
+    })
+    assert.ok(obs.length, 'se probó')
+})

@@ -34,11 +34,11 @@ test('altura del piso', () => {
 test('los objetos colocados bloquean', () => {
     const obs = obstaclesFrom([
         { item_id: 'decor_sakura', x: 2, z: 3, placed: true },
-        { item_id: 'decor_dragon', x: -3, z: 3, placed: false },
+        { item_id: 'decor_dragon', x: -1.5, z: 4.2, placed: false },
     ])
     assert.equal(obs.length, 1)
     assert.ok(!walkable(2, 3, 1, obs))
-    assert.ok(walkable(-3, 3, 1, obs), 'guardado no ocupa')
+    assert.ok(walkable(-1.5, 4.2, 1, obs), 'guardado no ocupa')
 })
 
 const pathOk = (from, path, level, obs) => {
@@ -59,9 +59,9 @@ test('camino del hogar al bambú cruza el puente', () => {
 })
 
 test('rodea un objeto en medio del camino', () => {
-    const from = { x: -3.5, z: 3.6 }
-    const to = { x: 3.5, z: 3.6 }
-    const obs = [{ x: 0, z: 3.6, r: 0.6 }]
+    const from = { x: -3, z: 4.4 }
+    const to = { x: 3, z: 4.4 }
+    const obs = [{ x: 0, z: 4.4, r: 0.6 }]
     assert.ok(segmentClear(from, to, 1, NONE))
     assert.ok(!segmentClear(from, to, 1, obs))
     const path = planPath(from, to, 1, obs)
@@ -78,4 +78,12 @@ test('los puntos de interés son caminables', () => {
     }
     // hay al menos uno en la islita abierta
     assert.ok(pointsOfInterest(4, NONE).some(p => Math.hypot(p.x - bamboo.center.x, p.z - bamboo.center.z) < bamboo.radius))
+})
+
+test('desde el hogar se llega a todos los puntos de interés (las tres islitas)', () => {
+    for (const p of pointsOfInterest(10, NONE)) {
+        const path = planPath(HOME, p, 10, NONE)
+        assert.ok(path, `sin camino a ${p.x.toFixed(1)},${p.z.toFixed(1)}`)
+        pathOk(HOME, path, 10, NONE)
+    }
 })
