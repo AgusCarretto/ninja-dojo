@@ -232,7 +232,11 @@ function ReadySignal({ onReady }: { onReady?: () => void }) {
         frames.current += 1
         if (frames.current === 3) onReady?.()
         // en desarrollo: deja el renderer a mano para medir llamadas de dibujo desde la consola
-        if (frames.current === 3 && process.env.NODE_ENV !== 'production') (window as unknown as { __dojoGl?: THREE.WebGLRenderer }).__dojoGl = state.gl
+        if (frames.current === 3 && process.env.NODE_ENV !== 'production') {
+            const w = window as unknown as { __dojoGl?: THREE.WebGLRenderer; __dojoScene?: THREE.Scene }
+            w.__dojoGl = state.gl
+            w.__dojoScene = state.scene
+        }
     })
     return null
 }

@@ -107,15 +107,33 @@ function SteppingStones({ a, b, n }: { a: [number, number]; b: [number, number];
 
 // ---------- 🎋 Bosque de Bambú ----------
 
+// Los tres bambusales se mecen juntos: 2 dibujos en vez de 6
+function Sway({ children, phase }: { children: React.ReactNode; phase: number }) {
+    const g = useRef<THREE.Group>(null)
+    useFrame((state) => {
+        if (!g.current) return
+        const t = state.clock.elapsedTime
+        g.current.rotation.z = Math.sin(t * 0.8 + phase) * 0.02
+        g.current.rotation.x = Math.cos(t * 0.6 + phase) * 0.015
+    })
+    return <group ref={g}>{children}</group>
+}
+
 function BambooContent({ grass, lit, desaturate }: { grass: string; lit: boolean; desaturate: number }) {
+    const groves = (
+        <>
+            <BambooGrove position={[-1.3, 0, -1.1]} seed={3} desaturate={desaturate} still />
+            <BambooGrove position={[1.4, 0, -1.5]} seed={5} desaturate={desaturate} still />
+            <BambooGrove position={[0.1, 0, -2.5]} seed={8} desaturate={desaturate} still />
+        </>
+    )
     return (
         <>
+            {/* bloqueada: quieto y fundido con el resto; abierta: se mece en su propio grupo */}
+            {desaturate > 0 ? groves : <Sway phase={1.3}><StaticBatch>{groves}</StaticBatch></Sway>}
             <Blob x={-1.3} z={-1.1} r={0.95} grass={grass} />
             <Blob x={1.4} z={-1.5} r={0.8} grass={grass} />
             <Blob x={0.1} z={-2.5} r={0.65} grass={grass} />
-            <BambooGrove position={[-1.3, 0, -1.1]} seed={3} desaturate={desaturate} />
-            <BambooGrove position={[1.4, 0, -1.5]} seed={5} desaturate={desaturate} />
-            <BambooGrove position={[0.1, 0, -2.5]} seed={8} desaturate={desaturate} />
             <StoneLantern position={[1.7, 0, 0.9]} lit={lit} />
             <Fern p={[-0.3, 0, -0.2]} s={1.1} />
             <Fern p={[0.55, 0, -0.75]} s={0.9} />
@@ -409,7 +427,7 @@ function Bridge({ zone, wood, progress }: { zone: ZoneDef; wood: string; progres
                 <meshStandardMaterial color={wood} flatShading roughness={0.9} />
             </instancedMesh>
             <group ref={ropes}>
-                <StaticBatch>
+                <StaticBatch shadows={false}>
                     <mesh>
                         <tubeGeometry args={[data.railL, 24, 0.02, 5]} />
                         <meshStandardMaterial color="#c9a46a" roughness={0.9} />
@@ -444,14 +462,16 @@ function OpenZone({ zone, theme, reveal }: { zone: ZoneDef; theme: SceneTheme; r
     })
     return (
         <>
-            <group ref={island} position={[zone.center.x, 0, zone.center.z]}>
+            <group ref={island} name={`zone:${zone.id}`} position={[zone.center.x, 0, zone.center.z]}>
                 <StaticBatch>
                     <IslandRock theme={theme} radius={zone.radius} height={zone.radius * 0.95} segments={14} drips={Math.round(zone.radius * 9)} />
                     <ZoneContent zone={zone} grass={theme.grass} lit desaturate={0} />
                 </StaticBatch>
                 {zone.id === 'onsen' && <Steam center={[0.2, 0.06, -0.5]} radius={0.95} />}
             </group>
-            <Bridge zone={zone} wood={theme.wood} progress={reveal?.t ?? null} />
+            <group name={`bridge:${zone.id}`}>
+                <Bridge zone={zone} wood={theme.wood} progress={reveal?.t ?? null} />
+            </group>
         </>
     )
 }
@@ -516,9 +536,10 @@ function LockedZone({ zone, theme, cloud, onTap }: { zone: ZoneDef; theme: Scene
         onTap?.(zone.id)
     }
     return (
-        <group position={[zone.center.x, 0, zone.center.z]}>
+        <group name={`locked:${zone.id}`} position={[zone.center.x, 0, zone.center.z]}>
             <group position={[0, -1.0, 0]}>
-                <StaticBatch desaturate={0.85}>
+                {/* bloqueada: lejos y gris, alcanza con un solo material y sin sombra */}
+                <StaticBatch desaturate={0.85} uniform shadows={false}>
                     <IslandRock theme={theme} radius={zone.radius} height={zone.radius * 0.95} segments={12} drips={0} />
                     <ZoneContent zone={zone} grass={theme.grass} lit={false} desaturate={0.85} />
                 </StaticBatch>
@@ -526,11 +547,12 @@ function LockedZone({ zone, theme, cloud, onTap }: { zone: ZoneDef; theme: Scene
             <points ref={clouds} geometry={cloudGeo}>
                 <pointsMaterial map={getSoftTexture()} color={cloud} size={zone.radius * 1.25} sizeAttenuation transparent opacity={0.8} depthWrite={false} />
             </points>
-            <sprite position={[0, 2.6, 0]} scale={[4.4, 0.77, 1]} renderOrder={4}>
-                <spriteMaterial map={label} transparent depthWrite={false} />
+            {/* cartel de tamaño fijo en pantalla y siempre adelante: no se corta ni lo tapa un árbol */}
+            <sprite position={[0, 2.6, 0]} scale={[0.36, 0.063, 1]} renderOrder={10}>
+                <spriteMaterial map={label} transparent depthWrite={false} depthTest={false} sizeAttenuation={false} />
             </sprite>
-            {/* zona de toque */}
-            <mesh position={[0, 0.2, 0]} onClick={tap}>
+            {/* zona de toque: invisible (no se dibuja), pero el rayo de toque la encuentra igual */}
+            <mesh position={[0, 0.2, 0]} onClick={tap} visible={false}>
                 <cylinderGeometry args={[zone.radius, zone.radius * 0.7, 3, 10]} />
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
             </mesh>

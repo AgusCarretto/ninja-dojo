@@ -315,8 +315,9 @@ export function PineTree({ position, scale = 1 }: { position: [number, number, n
     )
 }
 
-// seed: varía la forma (islitas con varios bambusales); desaturate: zona todavía bloqueada
-export function BambooGrove({ position, seed = 0, desaturate = 0 }: { position: [number, number, number]; seed?: number; desaturate?: number }) {
+// seed: varía la forma (islitas con varios bambusales); desaturate: zona todavía bloqueada.
+// still: no se mece ni se fusiona por su cuenta, para que el StaticBatch de afuera lo junte todo
+export function BambooGrove({ position, seed = 0, desaturate = 0, still = false }: { position: [number, number, number]; seed?: number; desaturate?: number; still?: boolean }) {
     const group = useRef<THREE.Group>(null)
     const stalks = useMemo(() => Array.from({ length: 7 }, (_, i) => ({
         x: (hash3(i + seed * 7, 2, 9) - 0.5) * 1.3,
@@ -327,15 +328,12 @@ export function BambooGrove({ position, seed = 0, desaturate = 0 }: { position: 
     const phase = position[0] * 1.7 + position[2]
     // el grupo entero se mece (un solo dibujo gracias a StaticBatch)
     useFrame((state) => {
-        if (!group.current) return
+        if (!group.current || still) return
         const t = state.clock.elapsedTime
         group.current.rotation.z = Math.sin(t * 0.8 + phase) * 0.025
         group.current.rotation.x = Math.cos(t * 0.6 + phase) * 0.018
     })
-    return (
-        <group ref={group} position={position}>
-          <StaticBatch desaturate={desaturate}>
-            {stalks.map((s, i) => (
+    const body = stalks.map((s, i) => (
                 <group key={i} position={[s.x, 0, s.z]}>
                     <mesh position={[0, s.h / 2, 0]} castShadow>
                         <cylinderGeometry args={[s.r, s.r * 1.1, s.h, 6]} />
@@ -344,7 +342,7 @@ export function BambooGrove({ position, seed = 0, desaturate = 0 }: { position: 
                     {[0.25, 0.5, 0.75].map(k => (
                         <mesh key={k} position={[0, s.h * k, 0]}>
                             <cylinderGeometry args={[s.r * 1.35, s.r * 1.35, 0.04, 6]} />
-                            <meshStandardMaterial color="#3a6a2e" roughness={0.8} />
+                            <meshStandardMaterial color="#3a6a2e" flatShading roughness={0.7} />
                         </mesh>
                     ))}
                     {[0, 2.1, 4.2].map(a => (
@@ -354,8 +352,10 @@ export function BambooGrove({ position, seed = 0, desaturate = 0 }: { position: 
                         </mesh>
                     ))}
                 </group>
-            ))}
-          </StaticBatch>
+            ))
+    return (
+        <group ref={group} position={position}>
+            {still ? body : <StaticBatch desaturate={desaturate}>{body}</StaticBatch>}
         </group>
     )
 }

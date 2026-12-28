@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { bucketFor } from './batch-bucket'
 
 // Agrupador estático: al montar, junta todas las mallas fijas de sus hijos que
 // comparten tipo de material en UNA malla con colores por vértice, y oculta las
@@ -24,7 +25,8 @@ interface Bucket {
 }
 
 // desaturate (0-1): mezcla los colores hacia gris y los oscurece un poco (piezas "dormidas").
-export default function StaticBatch({ children, desaturate = 0 }: { children: React.ReactNode; desaturate?: number }) {
+// uniform: un solo material para todo (1 dibujo); shadows={false}: no proyecta sombra.
+export default function StaticBatch({ children, desaturate = 0, uniform = false, shadows = true }: { children: React.ReactNode; desaturate?: number; uniform?: boolean; shadows?: boolean }) {
     const group = useRef<THREE.Group>(null)
 
     useLayoutEffect(() => {
@@ -69,16 +71,14 @@ export default function StaticBatch({ children, desaturate = 0 }: { children: Re
             }
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
 
-            const rough = Math.round(mat.roughness * 5) / 5
-            const metal = Math.round(mat.metalness * 5) / 5
-            const key = `${mat.flatShading}|${rough}|${metal}|${mat.side}`
-            let b = buckets.get(key)
+            const spec = bucketFor(mat, uniform)
+            let b = buckets.get(spec.key)
             if (!b) {
-                b = { geos: [], flatShading: mat.flatShading, roughness: rough, metalness: metal, side: mat.side, cast: false, receive: false }
-                buckets.set(key, b)
+                b = { geos: [], flatShading: spec.flatShading, roughness: spec.roughness, metalness: spec.metalness, side: spec.side as THREE.Side, cast: false, receive: false }
+                buckets.set(spec.key, b)
             }
             b.geos.push(geo)
-            b.cast ||= mesh.castShadow
+            b.cast ||= shadows && mesh.castShadow
             b.receive ||= mesh.receiveShadow
             hidden.push(mesh)
         })
@@ -112,7 +112,7 @@ export default function StaticBatch({ children, desaturate = 0 }: { children: Re
             })
             hidden.forEach(o => { o.visible = true })
         }
-    }, [desaturate])
+    }, [desaturate, uniform, shadows])
 
     return <group ref={group}>{children}</group>
 }
