@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase'
 import { tutorial } from '@/lib/tutorial'
 import { celebrate } from '@/lib/celebrate'
 import { levelUpDue } from '@/lib/levels'
+import { seenMemory } from '@/lib/seen-memory'
 import LevelUpModal from '@/components/dojo/LevelUpModal'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { IslandProgress } from '@/lib/island/progress'
@@ -38,17 +39,20 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
     // Festejo de nivel al llegar al dojo propio (no en Misiones)
-    const [levelUpOpen, setLevelUpOpen] = useState(() => isSelf && levelUpDue(progress.level, levelSeen))
+    // (con piso en memoria: volver con Atrás trae level_seen viejo y no debe repetir el festejo)
+    const [levelUpOpen, setLevelUpOpen] = useState(() => isSelf && levelUpDue(progress.level, seenMemory.floor(`level:${dojoOwnerId}`, levelSeen)))
     const closeLevelUp = () => {
         setLevelUpOpen(false)
+        seenMemory.remember(`level:${dojoOwnerId}`, progress.level)
         void (async () => {
             const { error } = await supabase.from('profiles').update({ level_seen: progress.level }).eq('id', dojoOwnerId)
             if (error) console.error('level_seen', error.message)
         })()
     }
     // Zonas nuevas: la escena se ve una vez; se recuerda en el servidor (best effort) y acá
-    const [zonesSeenLocal, setZonesSeenLocal] = useState(zonesSeen)
+    const [zonesSeenLocal, setZonesSeenLocal] = useState(() => seenMemory.floor(`zones:${dojoOwnerId}`, zonesSeen))
     const onZoneSeen = (lvl: number) => {
+        seenMemory.remember(`zones:${dojoOwnerId}`, lvl)
         setZonesSeenLocal(prev => (prev === null ? prev : Math.max(prev, lvl)))
         void (async () => {
             const { error } = await supabase.from('profiles').update({ zones_seen: lvl }).eq('id', dojoOwnerId).lt('zones_seen', lvl)
