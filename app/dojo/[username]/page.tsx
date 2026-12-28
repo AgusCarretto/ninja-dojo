@@ -151,6 +151,7 @@ export default function PublicDojoPage() {
                         fireColorId={profile.equipped?.flame}
                         showPlaceName={false}
                         decor={decor}
+                        pet={profile.equipped?.pet}
                         progress={progress}
                     />
                 </div>

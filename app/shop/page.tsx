@@ -18,8 +18,13 @@ import DojoBackground from '@/components/dojo/DojoBackground'
 import DecorShop, { type Ally, type DecorBuyResult } from '@/components/shop/DecorShop'
 import { IslandIcon } from '@/components/shop/decor-ui'
 import { openedItems } from '@/lib/gifts'
+import PetShop from '@/components/shop/PetShop'
+import type { PetDef } from '@/lib/constants/pets'
+import { celebrate } from '@/lib/celebrate'
+import { sfx } from '@/lib/sfx'
+import { PawPrint } from 'lucide-react'
 
-type Category = 'isla' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
+type Category = 'isla' | 'mascotas' | 'background' | 'mat' | 'relic' | 'artifact' | 'flame' | 'consumable'
 
 interface IslandInventory {
     counts: Record<string, number>   // item_id -> cuántos tiene
@@ -165,6 +170,53 @@ export default function ShopPage() {
         }
     }
 
+    // Mascotas: se compran una vez y quedan acompañando (buy_item + equip_item('pet'))
+    const [petBusy, setPetBusy] = useState<string | null>(null)
+    const equipPet = async (pet: PetDef) => {
+        const { error } = await supabase.rpc('equip_item', { slot: 'pet', item_id: pet.id })
+        if (error) throw error
+        setProfile(p => p ? { ...p, equipped: { ...p.equipped, pet: pet.id } } : p)
+    }
+    const handleBuyPet = async (pet: PetDef): Promise<boolean> => {
+        if (!profile) return false
+        setPetBusy(pet.id)
+        try {
+            const { data, error } = await supabase.rpc('buy_item', { item_id: pet.id })
+            if (error) throw error
+            const result = (data ?? {}) as BuyItemResponse
+            setProfile(p => p ? { ...p, gold: typeof result.gold === 'number' ? result.gold : p.gold - pet.price, purchased_items: [...(p.purchased_items ?? []), pet.id] } : p)
+            await equipPet(pet)
+            sfx.coin()
+            sfx.chime()
+            toast.success(`¡${pet.name} ya te acompaña!`, { description: 'Lo vas a ver siguiendo a tu ninja por la isla.', icon: pet.icon })
+            const unlocked = result.achievements
+            if (unlocked?.length) setTimeout(() => celebrate.achievements(unlocked), 900)
+            void fetchProfile()
+            return true
+        } catch (error) {
+            sfx.deny()
+            toast.error(errorMessage(error, 'El mercader rechazó la transacción.'))
+            void fetchProfile()
+            return false
+        } finally {
+            setPetBusy(null)
+        }
+    }
+    const handleEquipPet = async (pet: PetDef): Promise<boolean> => {
+        setPetBusy(pet.id)
+        try {
+            await equipPet(pet)
+            sfx.chime()
+            toast.success(`${pet.name} te acompaña`, { icon: pet.icon })
+            return true
+        } catch (error) {
+            toast.error(errorMessage(error, 'No se pudo llamar a tu mascota.'))
+            return false
+        } finally {
+            setPetBusy(null)
+        }
+    }
+
     const handleEquip = async (item: ShopItem) => {
         if (!profile) return
         setActionLoading(item.id)
@@ -189,6 +241,7 @@ export default function ShopPage() {
 
     const categories: { id: Category, label: string, icon: React.ReactNode }[] = [
         { id: 'isla', label: 'Isla', icon: <IslandIcon size={16} /> },
+        { id: 'mascotas', label: 'Mascotas', icon: <PawPrint size={16} /> },
         { id: 'background', label: 'Fondos', icon: <ImageIcon size={16} /> },
         { id: 'flame', label: 'Colores', icon: <Flame size={16} /> },
         { id: 'consumable', label: 'Amuletos', icon: <Sparkles size={16} /> },
@@ -226,7 +279,17 @@ export default function ShopPage() {
                     ))}
                 </div>
 
-                {activeCategory === 'isla' ? (
+                {activeCategory === 'mascotas' ? (
+                    <PetShop
+                        gold={profile.gold}
+                        level={profile.level}
+                        owned={profile.purchased_items ?? []}
+                        equipped={profile.equipped?.pet}
+                        busyId={petBusy}
+                        onBuy={handleBuyPet}
+                        onEquip={handleEquipPet}
+                    />
+                ) : activeCategory === 'isla' ? (
                     <DecorShop
                         gold={profile.gold}
                         level={profile.level}

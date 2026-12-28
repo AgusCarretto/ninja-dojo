@@ -20,6 +20,7 @@ interface DojoRoomProps {
     equipped: {
         background?: string
         flame?: string
+        pet?: string
     }
     streak: number
     dojoOwnerId: string;
@@ -115,6 +116,7 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     streak={streak}
                     backgroundId={equipped?.background}
                     fireColorId={equipped?.flame}
+                    pet={equipped?.pet}
                     decor={shownDecor}
                     editor={editor}
                     startEditing={startEditing}

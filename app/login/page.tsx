@@ -80,7 +80,7 @@ export default function LoginPage() {
 
             {/* Portada 3D: el dojo flotante */}
             <div className="absolute inset-x-0 top-0 h-[46vh]">
-                <Dojo3D streak={21} showCounter={false} showPlaceName={false} showHint={false} />
+                <Dojo3D streak={21} showCounter={false} showPlaceName={false} showHint={false} pet="pet_fox" />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background via-background/70 to-transparent" />
             </div>
 

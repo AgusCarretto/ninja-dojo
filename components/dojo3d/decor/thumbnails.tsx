@@ -21,10 +21,15 @@ import { advance, createRoot, extend, useThree, type ReconcilerRoot, type RootSt
 import * as THREE from 'three'
 import { DECOR_BY_ID } from '@/lib/constants/decor'
 import { DECOR_MODELS } from './index'
+import { PET_MODELS } from '../pets'
+import { PET_BY_ID } from '@/lib/constants/pets'
 import { MeshBuilder, jitterGeo, prismGeo, tint } from '../props-kit'
 import { getSoftTexture, makeRandom } from '../textures'
 
 export const THUMB_VERSION = '1'
+// objetos de la isla y mascotas (sentadas) pasan por el mismo estudio
+const STUDIO_MODELS = { ...DECOR_MODELS, ...PET_MODELS }
+const PET_FOOTPRINT = 0.22
 const THUMB_PX = 320
 const IS_PROD = process.env.NODE_ENV === 'production'
 const STORAGE_PREFIX = `decor-thumb:v${THUMB_VERSION}:`
@@ -41,12 +46,12 @@ export const STUDIO_EXPOSURE = 1.08
 
 // Radio del pedestal: un poco más que la huella del catálogo
 export function pedestalRadius(id: string): number {
-    const r = DECOR_BY_ID[id]?.radius ?? 0.4
+    const r = DECOR_BY_ID[id]?.radius ?? (PET_BY_ID[id] ? PET_FOOTPRINT : 0.4)
     return Math.max(0.42, r * 1.22 + 0.12)
 }
 
 function footprint(id: string): number {
-    return DECOR_BY_ID[id]?.radius ?? 0.4
+    return DECOR_BY_ID[id]?.radius ?? (PET_BY_ID[id] ? PET_FOOTPRINT : 0.4)
 }
 
 function pedestalDims(R: number) {
@@ -195,7 +200,7 @@ export function StudioLights({ id }: { id: string }) {
 
 // Escena completa del estudio para un objeto (lo usa la miniatura)
 export function DecorStage({ id, modelRef }: { id: string; modelRef?: RefObject<THREE.Group | null> }) {
-    const Model = DECOR_MODELS[id]
+    const Model = STUDIO_MODELS[id]
     return (
         <>
             <StudioLights id={id} />
@@ -358,7 +363,7 @@ function setEntry(id: string, value: string) {
 
 function requestThumb(id: string) {
     if (readEntry(id) || queue.includes(id) || current === id) return
-    if (!DECOR_MODELS[id] || webglUnavailable) { setEntry(id, FAILED); return }
+    if (!STUDIO_MODELS[id] || webglUnavailable) { setEntry(id, FAILED); return }
     queue.push(id)
     schedulePump()
 }
@@ -554,7 +559,7 @@ export interface DecorThumbProps {
 // Miniatura lista para usar: esqueleto mientras se genera, emoji si no hay WebGL
 export function DecorThumb({ id, size, className = '', alt }: DecorThumbProps) {
     const entry = useThumbEntry(id)
-    const item = DECOR_BY_ID[id]
+    const item = DECOR_BY_ID[id] ?? PET_BY_ID[id]
     const style = size ? { width: size, height: size } : undefined
     return (
         <div className={`relative ${size ? 'shrink-0' : 'h-full w-full'} ${className}`} style={style}>

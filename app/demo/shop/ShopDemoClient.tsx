@@ -6,6 +6,8 @@
 import { useState } from 'react'
 import { ShoppingBag } from 'lucide-react'
 import DecorShop, { type Ally, type DecorBuyResult } from '@/components/shop/DecorShop'
+import PetShop from '@/components/shop/PetShop'
+import type { PetDef } from '@/lib/constants/pets'
 import { GoldCoin, formatGold } from '@/components/shop/decor-ui'
 import type { DecorItem } from '@/lib/constants/decor'
 import type { UnlockedAchievement } from '@/lib/constants/achievements'
@@ -62,6 +64,29 @@ export default function ShopDemoClient() {
     const [mode, setMode] = useState<Mode>('ok')
     const [giftsSent, setGiftsSent] = useState(0)
     const [noAllies, setNoAllies] = useState(false)
+    const [tab, setTab] = useState<'isla' | 'mascotas'>('isla')
+    const [pets, setPets] = useState<string[]>([])
+    const [pet, setPet] = useState<string | undefined>(undefined)
+    const [petBusy, setPetBusy] = useState<string | null>(null)
+
+    // Simula buy_item (cosmético) + equip_item('pet')
+    const onBuyPet = async (p: PetDef) => {
+        setPetBusy(p.id)
+        await wait(500)
+        setPetBusy(null)
+        if (mode === 'fail' || gold < p.price || level < p.requiredLevel) return false
+        setGold(g => g - p.price)
+        setPets(list => [...list, p.id])
+        setPet(p.id)
+        return true
+    }
+    const onEquipPet = async (p: PetDef) => {
+        setPetBusy(p.id)
+        await wait(300)
+        setPetBusy(null)
+        setPet(p.id)
+        return true
+    }
 
     // Simula buy_item: valida como el servidor y tarda 400 ms
     const onBuy = async (item: DecorItem): Promise<DecorBuyResult> => {
@@ -114,9 +139,10 @@ export default function ShopDemoClient() {
 
             {/* controles de prueba */}
             <div className="flex flex-wrap items-center gap-1.5 px-6 pt-4 text-[11px] font-bold">
+                <DemoChip active={tab === 'mascotas'} onClick={() => setTab(t => (t === 'isla' ? 'mascotas' : 'isla'))}>{tab === 'isla' ? 'Pestaña: Isla' : 'Pestaña: Mascotas'}</DemoChip>
                 <DemoChip onClick={() => setGold(g => g + 500)}>+500 oro</DemoChip>
                 <DemoChip onClick={() => setGold(50)}>Oro 50</DemoChip>
-                <DemoChip onClick={() => setLevel(l => (l >= 8 ? 1 : l + 1))}>Nivel {level}</DemoChip>
+                <DemoChip onClick={() => setLevel(l => (l >= 10 ? 1 : l + 1))}>Nivel {level}</DemoChip>
                 <DemoChip active={mode === 'fail'} onClick={() => setMode(m => (m === 'ok' ? 'fail' : 'ok'))}>
                     {mode === 'ok' ? 'Compra: éxito' : 'Compra: error'}
                 </DemoChip>
@@ -126,7 +152,11 @@ export default function ShopDemoClient() {
             </div>
 
             <div className="p-6 pt-4">
+                {tab === 'mascotas' ? (
+                    <PetShop gold={gold} level={level} owned={pets} equipped={pet} busyId={petBusy} onBuy={onBuyPet} onEquip={onEquipPet} />
+                ) : (
                 <DecorShop gold={gold} level={level} ownedCounts={counts} storedCount={stored} onBuy={onBuy} now={DATES[dateIdx][1]} allies={noAllies ? [] : ALLIES} onGift={onGift} />
+                )}
             </div>
         </main>
     )

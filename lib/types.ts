@@ -7,6 +7,7 @@ export interface EquippedItems {
     artifact?: string
     flame?: string
     title?: string
+    pet?: string        // mascota que sigue al ninja (lib/constants/pets.ts)
 }
 
 export interface Profile {
