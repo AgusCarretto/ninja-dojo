@@ -10,6 +10,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { BgVariant, SceneTheme } from './theme'
 import { gradeRgb, type Grade } from './day-cycle'
+import { gradeUniforms } from './landscape-grade'
 import { makeRandom } from './textures'
 import {
     FacetBuilder, addBamboo, addCloud, addHouse, addIslet, addPagoda, addPeak, addPillar, addPine, addRidge,
@@ -789,9 +790,7 @@ function LandscapeScene({ variant, theme, grade = null }: LandscapeProps) {
     )
 }
 
-const LIGHT_UNIFORMS = new Set(['uSun', 'uSky', 'uGround'])
-
-// Tiñe colores de vértices y colores de los shaders (cada Color una sola vez: hay compartidos)
+// Tiñe colores de vértices (geometría nueva en cada armado) y colores de los shaders
 function applyGrade(b: Built, g: Grade) {
     const geos = [b.terrain, b.clouds, ...b.extras.map(e => e.geo)]
     for (const geo of geos) {
@@ -805,18 +804,7 @@ function applyGrade(b: Built, g: Grade) {
         }
         attr.needsUpdate = true
     }
-    const seen = new Set<THREE.Color>()
-    for (const mat of [b.terrainMat, b.cloudMat, b.seaMat, ...b.extras.map(e => e.mat)]) {
-        for (const [name, u] of Object.entries(mat.uniforms)) {
-            // las luces del relieve no: los vértices ya están teñidos (sería oscurecer dos veces)
-            if (LIGHT_UNIFORMS.has(name)) continue
-            const c = u.value as THREE.Color
-            if (!c || !(c as { isColor?: boolean }).isColor || seen.has(c)) continue
-            seen.add(c)
-            const rgb = gradeRgb([c.r, c.g, c.b], g)
-            c.setRGB(rgb[0], rgb[1], rgb[2])
-        }
-    }
+    gradeUniforms([b.terrainMat, b.cloudMat, b.seaMat, ...b.extras.map(e => e.mat)], g)
 }
 
 export default function Landscape({ variant, theme, grade = null }: LandscapeProps) {

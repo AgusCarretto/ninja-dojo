@@ -36,3 +36,12 @@ test('la cámara de postal se aleja cuando hay más islitas abiertas', () => {
     // nivel 1: solo la isla principal, centrada
     assert.ok(Math.hypot(a.target[0], a.target[2]) < 0.5)
 })
+
+test('nivel 1: la isla principal entra casi entera a lo ancho', async () => {
+    const { MAIN_LAND_R } = await import('../../lib/island/zones.ts')
+    const p = postcardPose(1)
+    const d = dist(p.position, p.target)
+    const tanH = Math.tan((p.fov * Math.PI) / 360) * (POSTCARD.width / POSTCARD.height)
+    // a la distancia del centro de la isla, el ancho visible cubre el 95 % de su radio
+    assert.ok(d * tanH >= MAIN_LAND_R * 0.95, `ve ${(d * tanH).toFixed(2)} de ${MAIN_LAND_R}`)
+})

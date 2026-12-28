@@ -36,7 +36,8 @@ export function postcardPose(level: number): PostcardPose {
     // que entre a lo ancho en vertical (lo más angosto de una historia)
     const tanH = Math.tan((FOV * Math.PI) / 360) * (POSTCARD.width / POSTCARD.height)
     // (las puntas de las islitas pueden salirse un poco: la isla manda)
-    const d = Math.min(Math.max((half * 0.85) / tanH, 20), 44)
+    // la isla principal entra casi entera (95 % del radio); las islitas pueden asomar recortadas
+    const d = Math.min(Math.max((half * 0.85) / tanH, (MAIN_LAND_R * 0.95) / tanH, 20), 44)
     // mira un poco por debajo de la isla: así queda arriba del texto de la postal
     const ty = -0.12 * d
     const target: [number, number, number] = [cx, ty, cz]

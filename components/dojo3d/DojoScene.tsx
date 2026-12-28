@@ -244,8 +244,8 @@ function Lights({ theme }: { theme: ReturnType<typeof getTheme>['theme'] }) {
 // Foto de postal: en un cuadro pinta la isla con la cámara de postal a 1080×1920,
 // la lee y deja todo como estaba (el render normal de este cuadro viene después)
 function CaptureDirector() {
-    const { gl, scene, size } = useThree()
-    useFrame(() => {
+    const { gl, scene } = useThree()
+    useFrame((state) => {
         const req = captureStore.take()
         if (!req) return
         const prevDpr = gl.getPixelRatio()
@@ -268,8 +268,9 @@ function CaptureDirector() {
             cam.updateMatrixWorld()
             // la cámara está más lejos que la de juego: correr la niebla para que la isla no se borre
             if (fog) { fog.near += pose.fogPush; fog.far += pose.fogPush }
-            gl.setPixelRatio(1)
-            gl.setSize(POSTCARD.width, POSTCARD.height, false)
+            // solo el buffer de dibujo (setPixelRatio + setSize lo reasignaría tres veces,
+            // una de ellas a 1080×1920 × dpr: mucha memoria en celus chicos)
+            gl.setDrawingBufferSize(POSTCARD.width, POSTCARD.height, 1)
             gl.render(scene, cam)
             req.resolve(gl.domElement.toDataURL('image/jpeg', 0.92))
         } catch (err) {
@@ -277,8 +278,7 @@ function CaptureDirector() {
         } finally {
             if (fog && fogWas) { fog.near = fogWas[0]; fog.far = fogWas[1] }
             for (const o of hidden) o.visible = true
-            gl.setPixelRatio(prevDpr)
-            gl.setSize(size.width, size.height, false)
+            gl.setDrawingBufferSize(state.size.width, state.size.height, prevDpr)
         }
     })
     return null
