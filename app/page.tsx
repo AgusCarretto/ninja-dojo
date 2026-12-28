@@ -6,6 +6,7 @@ import StreakWatcher from '@/components/dojo/StreakWatcher'
 import GoldDisplay from '@/components/dojo/GoldDisplay'
 import TopUserBar from '@/components/ui/TopUserBar'
 import DojoRoom from '@/components/dojo/DojoRoom'
+import RefreshOnBack from '@/components/ui/RefreshOnBack'
 import type { IslandItem } from '@/lib/constants/decor'
 import type { Neighbor } from '@/components/dojo/NeighborsStrip'
 import { progressFromRow } from '@/lib/island/progress'
@@ -93,12 +94,16 @@ export default async function Home({
     <main className="min-h-screen bg-background text-white pb-20 overflow-hidden relative">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-orange-900/20 via-background to-background pointer-events-none" />
       <StreakWatcher />
+      {/* volver con Atrás muestra datos viejos: refrescar para que los festejos se vean */}
+      <RefreshOnBack />
       {/* Header del Dojo */}
       <TopUserBar profile={profile} />
 
       {/* Sección Hero: La Llama */}
       <section className="flex flex-col items-center justify-center min-h-[60vh] space-y-8 relative z-10">
         <DojoRoom
+          // si al refrescar cambió el nivel, se rearma y festeja el nivel nuevo
+          key={profile.level}
           equipped={profile?.equipped}
           streak={currentStreak}
           dojoOwnerId={profile.id}

@@ -293,7 +293,8 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
-            {support === 'webgl' && !editing && ready && !reveal.running && (
+            {/* sin contador (fondo de /login) el dojo es decorado: no hace falta volver al fogón */}
+            {support === 'webgl' && showCounter && !editing && ready && !reveal.running && (
                 <button
                     onClick={() => { cameraStore.focusHome(); sfx.tick() }}
                     className="absolute left-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
