@@ -14,6 +14,7 @@ import type { IslandItem } from '@/lib/constants/decor'
 import { ISLAND_LADDER, lockLabel, type IslandProgress, type SlotId } from '@/lib/island/progress'
 import { zoneById, zoneLockLabel, type ZoneId } from '@/lib/island/zones'
 import EditorHud, { type IslandEditorCallbacks } from './editor/EditorHud'
+import { revealStore } from './zones/reveal-store'
 
 export type { IslandEditorCallbacks }
 
@@ -91,9 +92,14 @@ export interface Dojo3DProps {
     celebrate?: boolean                  // isla propia: las piezas nuevas caen del cielo
     celebrateFirstLoad?: boolean         // tutorial: celebrar también en la primera visita
     progressKnown?: boolean              // false si el progreso no se pudo cargar
+    zonesSeen?: number | null            // última zona festejada (null = sin escenas de zona)
+    onZoneSeen?: (level: number) => void // terminó la escena de una zona
+    holdCelebrations?: boolean           // otro festejo en pantalla: las escenas esperan
 }
 
-export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true }: Dojo3DProps) {
+export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter = true, showPlaceName = true, showHint = true, className = '', decor, editor, startEditing = false, progress, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, zonesSeen = null, onZoneSeen, holdCelebrations = false }: Dojo3DProps) {
+    const reveal = useSyncExternalStore(revealStore.subscribe, revealStore.getSnapshot, revealStore.getServerSnapshot)
+    const bannerZone = reveal.banner ? zoneById(reveal.banner) : null
     const [editing, setEditing] = useState(!!editor && startEditing)
     const support = useWebGLSupport()
     const [active, setActive] = useState(true)
@@ -186,6 +192,9 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                         celebrate={celebrate}
                         celebrateFirstLoad={celebrateFirstLoad}
                         progressKnown={progressKnown}
+                        zonesSeen={zonesSeen}
+                        onZoneSeen={onZoneSeen}
+                        holdCelebrations={holdCelebrations}
                     />
                     {editing && editor && (
                         <EditorHud
@@ -219,6 +228,27 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
 
+            {/* escena de zona nueva: un toque la salta; el cartel grande sale al final */}
+            {reveal.running && !editing && (
+                <button
+                    type="button"
+                    onClick={() => revealStore.requestSkip()}
+                    aria-label="Saltar la escena"
+                    className="absolute inset-0 z-30 flex items-end justify-center pb-5 cursor-pointer"
+                >
+                    <span className="text-[10px] font-black uppercase tracking-[0.3em] text-white/70 bg-black/40 px-3 py-1 rounded-full backdrop-blur-md">Tocá para seguir</span>
+                </button>
+            )}
+            {bannerZone && !editing && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-14 z-30 flex justify-center px-6">
+                    <div key={bannerZone.id} className="animate-[streakPop_0.5s_ease-out] flex flex-col items-center text-center rounded-3xl border border-amber-300/50 bg-black/65 backdrop-blur-md px-7 py-4 shadow-[0_0_50px_rgba(251,191,36,0.35)]">
+                        <span className="text-5xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]">{bannerZone.emoji}</span>
+                        <span className="mt-2 text-[11px] font-black uppercase tracking-[0.35em] text-amber-300">¡Nueva zona!</span>
+                        <span className="text-2xl font-black text-white leading-tight">{bannerZone.name}</span>
+                    </div>
+                </div>
+            )}
+
             {lockMsg && !editing && (
                 <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-6">
                     <span
@@ -238,7 +268,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
-            {support === 'webgl' && showCounter && !editing && (
+            {support === 'webgl' && showCounter && !editing && !reveal.running && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center">
                     <div
                         key={pulse}
@@ -263,7 +293,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </div>
             )}
 
-            {support === 'webgl' && !editing && ready && (
+            {support === 'webgl' && !editing && ready && !reveal.running && (
                 <button
                     onClick={() => { cameraStore.focusHome(); sfx.tick() }}
                     className="absolute left-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
@@ -276,7 +306,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </button>
             )}
 
-            {support === 'webgl' && editor && !editing && ready && (
+            {support === 'webgl' && editor && !editing && ready && !reveal.running && (
                 <button
                     onClick={() => { setEditing(true); setHintVisible(false) }}
                     className="absolute right-4 bottom-5 z-10 flex flex-col items-center gap-1 active:scale-90 transition-transform"
@@ -295,7 +325,7 @@ export default function Dojo3D({ streak, backgroundId, fireColorId, showCounter 
                 </button>
             )}
 
-            {support === 'webgl' && showHint && hintVisible && !editing && (
+            {support === 'webgl' && showHint && hintVisible && !editing && !reveal.running && (
                 <div className="pointer-events-none absolute top-12 left-4 text-[10px] font-bold uppercase tracking-widest text-white/50 bg-black/30 px-3 py-1 rounded-full backdrop-blur-md animate-pulse">
                     Deslizá para recorrer · Pellizcá para acercar
                 </div>

@@ -30,9 +30,11 @@ interface DojoRoomProps {
     progressKnown?: boolean
     /** último nivel festejado (profiles.level_seen); null = no se pudo leer → no se festeja */
     levelSeen?: number | null
+    /** nivel de la última zona del archipiélago festejada (profiles.zones_seen); null = no festejar */
+    zonesSeen?: number | null
 }
 
-export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true, levelSeen = null }: DojoRoomProps) {
+export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId, isSelf, initialDecor = [], startEditing = false, neighbors = [], progress, progressKnown = true, levelSeen = null, zonesSeen = null }: DojoRoomProps) {
     const [decor, setDecor] = useState<IslandItem[]>(initialDecor)
     const supabase = useMemo(() => createClient(), [])
     // Festejo de nivel al llegar al dojo propio (no en Misiones)
@@ -42,6 +44,15 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
         void (async () => {
             const { error } = await supabase.from('profiles').update({ level_seen: progress.level }).eq('id', dojoOwnerId)
             if (error) console.error('level_seen', error.message)
+        })()
+    }
+    // Zonas nuevas: la escena se ve una vez; se recuerda en el servidor (best effort) y acá
+    const [zonesSeenLocal, setZonesSeenLocal] = useState(zonesSeen)
+    const onZoneSeen = (lvl: number) => {
+        setZonesSeenLocal(prev => (prev === null ? prev : Math.max(prev, lvl)))
+        void (async () => {
+            const { error } = await supabase.from('profiles').update({ zones_seen: lvl }).eq('id', dojoOwnerId).lt('zones_seen', lvl)
+            if (error) console.error('zones_seen', error.message)
         })()
     }
     const decorRef = useRef(decor)
@@ -93,6 +104,9 @@ export default function DojoRoom({ equipped, streak, dojoOwnerId, currentUserId,
                     ownerId={dojoOwnerId}
                     celebrate={isSelf}
                     progressKnown={progressKnown}
+                    zonesSeen={isSelf ? zonesSeenLocal : null}
+                    onZoneSeen={isSelf ? onZoneSeen : undefined}
+                    holdCelebrations={levelUpOpen}
                 />
             </div>
 

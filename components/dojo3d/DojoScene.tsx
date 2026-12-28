@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
@@ -19,8 +19,11 @@ import { useNewSlots } from './useNewSlots'
 import { editorStore } from './editor/store'
 import { cameraStore } from './camera-store'
 import { applyPinch, applyWheel, clampTarget, ZOOM_MAX, ZOOM_MIN } from './camera-math'
-import { ARCHIPELAGO_RADIUS, zoneStates, type ZoneId } from '@/lib/island/zones'
+import { ARCHIPELAGO_RADIUS, pendingZones, zoneById, type ZoneId } from '@/lib/island/zones'
+import { displayZoneStates } from '@/lib/island/zone-reveal'
 import Archipelago from './zones/Archipelago'
+import ZoneUnlockDirector from './zones/ZoneUnlockDirector'
+import { revealStore } from './zones/reveal-store'
 import type { IslandItem } from '@/lib/constants/decor'
 import { FULL_PROGRESS, progressKey, slotStates, type IslandProgress, type SlotId } from '@/lib/island/progress'
 
@@ -41,6 +44,9 @@ export interface DojoSceneProps {
     celebrateFirstLoad?: boolean // tutorial: celebrar aunque sea la primera vez que la ve
     progressKnown?: boolean     // false si el progreso no se pudo cargar (no celebrar ni recordar)
     onZoneTap?: (id: ZoneId) => void  // tocó una islita todavía bloqueada
+    zonesSeen?: number | null   // nivel de la última zona festejada (null = no festejar zonas)
+    onZoneSeen?: (level: number) => void  // terminó (o se saltó) la escena de una zona
+    holdCelebrations?: boolean  // hay otro festejo en pantalla (modal de nivel): esperar
 }
 
 const TARGET = new THREE.Vector3(0, 1.45, 0)
@@ -250,7 +256,7 @@ function Floating({ children }: { children: React.ReactNode }) {
     return <group ref={g}>{children}</group>
 }
 
-export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap }: DojoSceneProps) {
+export default function DojoScene({ streak, backgroundId, fireColorId, active = true, onFireTap, onNinjaTap, onReady, decor, editing = false, progress = FULL_PROGRESS, onSlotTap, ownerId, celebrate = false, celebrateFirstLoad = false, progressKnown = true, onZoneTap, zonesSeen = null, onZoneSeen, holdCelebrations = false }: DojoSceneProps) {
     const { theme, variant } = useMemo(() => getTheme(backgroundId), [backgroundId])
     // por clave: un router.refresh() trae un objeto nuevo con el mismo progreso y no debe rearmar la isla
     const pkey = progressKey(progress)
@@ -259,10 +265,28 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
         return slotStates({ level, bestStreak: best, effectiveStreak: eff, hasCompletedTask: task === 1 })
     }, [pkey])
     const level = Number(pkey.split('|')[0])
-    const zones = useMemo(() => zoneStates(level), [level])
+    // zonas nuevas por festejar: primero sus escenas, después caen las piezas nuevas
+    // (las terminadas se olvidan cuando cambia zonesSeen: desde ahí manda el valor nuevo)
+    const [doneIds, setDoneIds] = useState<ZoneId[]>([])
+    const [doneFor, setDoneFor] = useState(zonesSeen)
+    if (doneFor !== zonesSeen) {
+        setDoneFor(zonesSeen)
+        setDoneIds([])
+    }
+    const zoneQueue = useMemo(
+        () => (celebrate ? pendingZones(level, zonesSeen) : []).filter(id => !doneIds.includes(id)),
+        [celebrate, level, zonesSeen, doneIds],
+    )
+    const [revealing, setRevealing] = useState<ZoneId | null>(null)
+    const zones = useMemo(() => displayZoneStates(level, zoneQueue, revealing), [level, zoneQueue, revealing])
+    const reveal = useMemo(() => (revealing ? { id: revealing, t: revealStore.t } : null), [revealing])
+    const zoneDone = useCallback((id: ZoneId) => {
+        setDoneIds(list => [...list, id])
+        onZoneSeen?.(zoneById(id).level)
+    }, [onZoneSeen])
     const { pending, done } = useNewSlots(celebrate ? ownerId : undefined, states, { celebrateFirstLoad, known: progressKnown })
     const isolate = useMemo(() => pending.filter(id => states[id] === 'awake'), [pending, states])
-    const current = pending[0] ?? null
+    const current = holdCelebrations || zoneQueue.length > 0 ? null : (pending[0] ?? null)
     const palette = useMemo(() => getFlamePalette(streak, fireColorId), [streak, fireColorId])
     const intensity = getFlameIntensity(streak)
     const [dpr, setDpr] = useState(1.75)
@@ -287,7 +311,8 @@ export default function DojoScene({ streak, backgroundId, fireColorId, active = 
             <Floating>
                 <Island key={variant} theme={theme} states={states} isolate={isolate} />
                 <IslandProps variant={variant} theme={theme} states={states} isolate={isolate} />
-                <Archipelago key={`arch-${variant}`} theme={theme} states={zones} onLockedTap={editing ? undefined : onZoneTap} />
+                <Archipelago key={`arch-${variant}`} theme={theme} states={zones} reveal={reveal} onLockedTap={editing ? undefined : onZoneTap} />
+                <ZoneUnlockDirector queue={zoneQueue} hold={holdCelebrations || editing} onReveal={setRevealing} onDone={zoneDone} />
                 <SlotDropDirector current={current} onDone={done} />
                 <group position={[0, DECK_TOP, -0.3]} scale={1.2}>
                     <Fire3D intensity={intensity} palette={palette} onTap={editing ? undefined : onFireTap} />

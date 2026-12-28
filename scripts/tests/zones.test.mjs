@@ -57,3 +57,10 @@ test('el puente va del borde de la principal al borde de su islita', () => {
 test('cartel de zona bloqueada', () => {
     assert.equal(zoneLockLabel(byId('onsen')), '🔒 Nivel 7 · Aguas Termales')
 })
+
+test('zoneOpenedAt: la zona que se abre justo en ese nivel', async () => {
+    const { zoneOpenedAt } = await import('../../lib/island/zones.ts')
+    assert.equal(zoneOpenedAt(4)?.id, 'bamboo')
+    assert.equal(zoneOpenedAt(10)?.id, 'zen')
+    assert.equal(zoneOpenedAt(5), null)
+})

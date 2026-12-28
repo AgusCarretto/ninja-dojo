@@ -96,3 +96,8 @@ export function zoneById(id: ZoneId): ZoneDef {
 export function zoneLockLabel(z: ZoneDef): string {
     return `🔒 Nivel ${z.level} · ${z.name}`
 }
+
+/** La zona que se abre justo al llegar a ese nivel (para el festejo de nivel), o null */
+export function zoneOpenedAt(level: number): ZoneDef | null {
+    return ZONES.find(z => z.level === level) ?? null
+}

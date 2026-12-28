@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import confetti from 'canvas-confetti'
 import useSound from 'use-sound'
 import { Zap, X, Unlock } from 'lucide-react'
+import { zoneOpenedAt } from '@/lib/island/zones'
 
 // Festejo de subir de nivel. Lo abre el dojo propio cuando el nivel es mayor al último
 // festejado (profiles.level_seen): así se ve al volver al dojo y no en Misiones.
@@ -25,6 +26,7 @@ function shootConfetti() {
 }
 
 export default function LevelUpModal({ level, open, onClose }: LevelUpModalProps) {
+    const newZone = zoneOpenedAt(level)
     const [playLevelUp] = useSound('/sounds/levelup.mp3', { volume: 0.6 })
 
     useEffect(() => {
@@ -62,6 +64,12 @@ export default function LevelUpModal({ level, open, onClose }: LevelUpModalProps
                 <p className="text-zinc-400 text-sm mb-8 leading-relaxed">
                     Tu disciplina da sus frutos. Has desbloqueado el acceso a nuevos objetos legendarios en el mercado.
                 </p>
+
+                {newZone && (
+                    <p className="-mt-4 mb-6 text-base font-black text-amber-300">
+                        ¡Se abrió {newZone.emoji} {newZone.name} en tu isla!
+                    </p>
+                )}
 
                 {/* Mini banner de desbloqueo */}
                 <div className="w-full bg-primary/10 border border-primary/20 rounded-xl p-3 mb-8 flex items-center gap-3 text-left">
